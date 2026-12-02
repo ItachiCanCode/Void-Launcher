@@ -25,3 +25,14 @@ dependencies {
     implementation("dev.mobile:dadb:1.2.10")
     testImplementation("junit:junit:4.13.2")
 }
+
+tasks.withType<Test> {
+    testLogging {
+        events("passed", "failed", "skipped")
+        showExceptions = true
+        showCauses = true
+        showStackTraces = true
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = true
+    }
+}

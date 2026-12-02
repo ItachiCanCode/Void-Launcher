@@ -1,6 +1,6 @@
 # Void Launcher
 
-![Build APK](https://github.com/ItachiCanCode/Custom-TV/actions/workflows/build.yml/badge.svg)
+![Build APK](https://github.com/ItachiCanCode/Void-Launcher/actions/workflows/build.yml/badge.svg)
 
 A custom **Android TV home launcher** with a frosted-glass look, animated background, clock and date, a Favorites row, and quick Wi-Fi and Settings buttons. Fully D-pad (remote) driven, with no third-party dependencies.
 
@@ -18,7 +18,7 @@ A custom **Android TV home launcher** with a frosted-glass look, animated backgr
 - A way to sideload an APK (for example `adb` or a file-manager app)
 
 ## Install
-1. Download `VoidLauncher.apk` from the latest [Release](https://github.com/ItachiCanCode/Custom-TV/releases/latest).
+1. Download `VoidLauncher.apk` from the latest [Release](https://github.com/ItachiCanCode/Void-Launcher/releases/latest).
    (Or, for the newest unreleased build, download the `VoidLauncher-debug-apk` artifact from the latest **Build APK** run in the Actions tab.)
 2. Sideload `VoidLauncher.apk` onto your TV, for example:
    ```
@@ -82,7 +82,7 @@ setup-windows/          Windows app that does the same (.NET WinForms)
 See [CONTRIBUTING.md](CONTRIBUTING.md). For the code layout, conventions, and verification checklist, see [CLAUDE.md](CLAUDE.md), which works for humans and AI assistants alike.
 
 ## Status
-**Beta.** Expect rough edges. Please report problems in [Issues](https://github.com/ItachiCanCode/Custom-TV/issues).
+**Beta.** Expect rough edges. Please report problems in [Issues](https://github.com/ItachiCanCode/Void-Launcher/issues).
 
 ## License
 MIT. See [LICENSE](LICENSE).

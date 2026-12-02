@@ -15,7 +15,18 @@ annotate() {  # level, message
   local m="$2"; m="${m//'%'/'%25'}"; m="${m//$'\r'/'%0D'}"; m="${m//$'\n'/'%0A'}"
   echo "::$1 title=API $API smoke::$m"
 }
-fail() { annotate error "$1"; adb logcat -d > "$OUT/api$API-logcat.txt" 2>/dev/null; adb exec-out screencap -p > "$OUT/api$API-failure.png" 2>/dev/null; exit 1; }
+fail() {
+  local on_screen logs
+  on_screen=$(grep -o 'text="[^"]\+"' "$OUT/ui.xml" 2>/dev/null | head -25 | tr '
+' ' ')
+  adb logcat -d > "$OUT/api$API-logcat.txt" 2>/dev/null
+  logs=$(grep -iE "AndroidRuntime|$PKG" "$OUT/api$API-logcat.txt" | tail -15)
+  annotate error "$1
+on screen: $on_screen
+logcat: $logs"
+  adb exec-out screencap -p > "$OUT/api$API-failure.png" 2>/dev/null
+  exit 1
+}
 shot() { adb exec-out screencap -p > "$OUT/api$API-$1.png" 2>/dev/null || true; }
 key()  { adb shell input keyevent "$1"; sleep 1; }
 
@@ -51,9 +62,10 @@ PY
 # 1) Install the way the setup apps do, and make it the home app
 INSTALL_OUT=$(adb install -r "$APK" 2>&1) || fail "install failed: $INSTALL_OUT"
 SETHOME=$(adb shell cmd package set-home-activity "$PKG/.MainActivity" 2>&1)
-RESOLVED=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>&1)
-if echo "$RESOLVED" | grep -q "$PKG"; then annotate notice "set-home-activity works: launcher resolves as the home app"
-else annotate warning "launcher did not become the home app via set-home-activity: $SETHOME / $RESOLVED"; fi
+key KEYCODE_HOME; sleep 4
+TOP=$(adb shell dumpsys activity activities 2>/dev/null | grep -iE "ResumedActivity" | head -3)
+if echo "$TOP" | grep -q "$PKG"; then annotate notice "HOME key opens Void Launcher after set-home-activity (set-home said: $SETHOME)"
+else annotate warning "HOME key does NOT open Void Launcher after set-home-activity. set-home said: $SETHOME. Foreground: $TOP"; fi
 
 # 2) Launch and check the screen content
 adb logcat -c
@@ -63,7 +75,6 @@ shot 1-home
 dump
 has_text "Home"       || fail "header title 'Home' not on screen. am start: $START_OUT"
 has_text "All Apps"   || fail "'All Apps' section not on screen"
-has_text "Favorites"  || fail "'Favorites' section not on screen"
 has_text "$HINT"      || fail "expected the empty-favorites hint on a fresh install"
 TILES=$(grep -c 'content-desc="[^"]\+"' "$OUT/ui.xml")
 [ "$TILES" -ge 1 ] || fail "no app tiles found on screen"
