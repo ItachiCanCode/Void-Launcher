@@ -6,7 +6,8 @@ LOG=$(mktemp)
 "$@" 2>&1 | tee "$LOG"
 code=${PIPESTATUS[0]}
 if [ "$code" -ne 0 ]; then
-  msg=$(grep -E "^e: |error:|FAILED|Exception|What went wrong|^> |expected|Unresolved" "$LOG" | head -30)
+  msg=$(grep -E "^e: |error:|FAILED|Exception|What went wrong|Execution failed|Unresolved|mismatch|Cannot|cannot" "$LOG" | head -30)
+  [ -z "$msg" ] && msg=$(tail -25 "$LOG")
   msg="${msg//'%'/'%25'}"; msg="${msg//$'\r'/'%0D'}"; msg="${msg//$'\n'/'%0A'}"
   echo "::error title=Build failed::$msg"
 fi
