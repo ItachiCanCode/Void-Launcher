@@ -14,6 +14,7 @@ static class Core
     public const string ApkUrl = ReleasesUrl + "/download/VoidLauncher.apk";
     public const string AdbZipUrl = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip";
     public const string LauncherPackage = "io.github.itachicancode.voidlauncher";
+    public const string GuideUrl = "https://github.com/ItachiCanCode/Void-Launcher#make-it-your-home-button-advanced";
     public const string LauncherActivity = LauncherPackage + "/.MainActivity";
 
     static readonly Regex TargetRx = new(@"^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?$");

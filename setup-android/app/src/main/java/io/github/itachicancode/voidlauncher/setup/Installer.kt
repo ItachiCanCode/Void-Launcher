@@ -16,6 +16,7 @@ object Installer {
     const val APK_URL = "$RELEASES_URL/download/VoidLauncher.apk"
     const val LAUNCHER_PACKAGE = "io.github.itachicancode.voidlauncher"
     const val LAUNCHER_ACTIVITY = "$LAUNCHER_PACKAGE/.MainActivity"
+    const val GUIDE_URL = "https://github.com/ItachiCanCode/Void-Launcher#make-it-your-home-button-advanced"
 
     /** Progress points while installing, so a UI can show a checklist. */
     enum class Stage { CONNECTING, INSTALLING, SETTING_HOME }
@@ -40,8 +41,10 @@ object Installer {
     }
 
     /**
-     * Installs [apk] on the TV at [host]:[port], tries to make Void Launcher the home app and
-     * opens the home screen. Returns true if the TV accepted the "set home app" command.
+     * Installs [apk] on the TV at [host]:[port], asks Android to make Void Launcher the home app, opens the
+     * home screen and then CHECKS what really opened. Returns true only if Void Launcher is on screen as the
+     * home app. (Android often answers "Success" to the set-home command and still keeps its own home screen,
+     * so the command's answer is not trusted.)
      */
     fun install(
         host: String,
@@ -58,15 +61,18 @@ object Installer {
             adb.install(apk)
             say("Installed.")
             onStage(Stage.SETTING_HOME)
-            val r = try {
-                adb.shell("cmd package set-home-activity $LAUNCHER_ACTIVITY")
-            } catch (_: Throwable) {
-                null
+            try {
+                val r = adb.shell("cmd package set-home-activity $LAUNCHER_ACTIVITY")
+                say("set-home-activity: " + r.allOutput.trim())
+            } catch (t: Throwable) {
+                say("set-home-activity not available: ${t.message}")
             }
-            val homeSet = r != null && r.exitCode == 0 &&
-                !r.allOutput.contains("Exception") && !r.allOutput.contains("Error")
             adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME")
-            return homeSet
+            Thread.sleep(2500)
+            val top = adb.shell("dumpsys activity activities").allOutput
+            val ours = top.lineSequence().any { it.contains("ResumedActivity", ignoreCase = true) && it.contains(LAUNCHER_PACKAGE) }
+            say(if (ours) "Void Launcher is the home screen." else "The TV kept its own home screen.")
+            return ours
         }
     }
 

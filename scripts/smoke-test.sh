@@ -59,13 +59,47 @@ PY
   sleep 2
 }
 
+focus_tile() {  # press DPAD-down until a launcher tile (a node with a content description) has focus
+  local i
+  for i in 1 2 3 4 5 6; do
+    dump
+    python3 - "$OUT/ui.xml" << 'PY' && return 0
+import sys
+import xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).iter("node"):
+    if n.get("focused") == "true" and n.get("content-desc"):
+        sys.exit(0)
+sys.exit(1)
+PY
+    key KEYCODE_DPAD_DOWN
+  done
+  return 1
+}
+
 # 1) Install the way the setup apps do, and make it the home app
 INSTALL_OUT=$(adb install -r "$APK" 2>&1) || fail "install failed: $INSTALL_OUT"
 SETHOME=$(adb shell cmd package set-home-activity "$PKG/.MainActivity" 2>&1)
+resumed() { adb shell dumpsys activity activities 2>/dev/null | grep -iE "ResumedActivity" | head -1; }
 key KEYCODE_HOME; sleep 4
-TOP=$(adb shell dumpsys activity activities 2>/dev/null | grep -iE "ResumedActivity" | head -3)
-if echo "$TOP" | grep -q "$PKG"; then annotate notice "HOME key opens Void Launcher after set-home-activity (set-home said: $SETHOME)"
-else annotate warning "HOME key does NOT open Void Launcher after set-home-activity. set-home said: $SETHOME. Foreground: $TOP"; fi
+TOP=$(resumed)
+if echo "$TOP" | grep -q "$PKG"; then
+  annotate notice "set-home-activity makes the HOME key open Void Launcher"
+else
+  STOCK=$(echo "$TOP" | grep -oE "[a-zA-Z0-9_.]+/" | head -1 | tr -d '/')
+  if [ -n "$STOCK" ] && [ "$API" -ge 24 ]; then
+    adb shell pm disable-user --user 0 "$STOCK" > /dev/null 2>&1
+    key KEYCODE_HOME; sleep 5
+    AFTER=$(resumed)
+    adb shell pm enable "$STOCK" > /dev/null 2>&1
+    if echo "$AFTER" | grep -q "$PKG"; then
+      annotate notice "set-home-activity said '$SETHOME' but HOME still opened $STOCK. Disabling $STOCK made HOME open Void Launcher (restored afterwards): the README workaround works"
+    else
+      annotate warning "HOME opens $STOCK even after disabling it. Foreground: $AFTER"
+    fi
+  else
+    annotate warning "HOME key opens: $TOP (set-home said: $SETHOME)"
+  fi
+fi
 
 # 2) Launch and check the screen content
 adb logcat -c
@@ -85,7 +119,7 @@ for k in KEYCODE_DPAD_DOWN KEYCODE_DPAD_RIGHT KEYCODE_DPAD_LEFT KEYCODE_DPAD_UP;
 shot 2-after-navigation
 
 # 4) App menu -> pin to Favorites
-key KEYCODE_DPAD_DOWN
+focus_tile || fail "no app tile could be focused with the D-pad"
 key KEYCODE_MENU
 sleep 1; shot 3-app-menu; dump
 has_text "Pin to Favorites" || fail "app menu did not open (no 'Pin to Favorites')"
@@ -103,6 +137,7 @@ sleep 8; dump
 has_text "$HINT" && fail "favorite was not saved across a restart"
 
 # 6) Unpin
+focus_tile || fail "no favorite tile could be focused after the restart"
 key KEYCODE_MENU
 sleep 1; dump
 has_text "Remove from Favorites" || fail "menu on a favorite does not offer 'Remove from Favorites'"

@@ -6,7 +6,7 @@ namespace VoidLauncherSetup;
 /// <summary>Guided setup: 1 Welcome, 2 Prepare the TV, 3 Find the TV, 4 Install with a live checklist.</summary>
 sealed class MainForm : Form
 {
-    static readonly string[] StageNames = { "Download Void Launcher", "Connect to your TV", "Install on your TV", "Set as your home screen" };
+    static readonly string[] StageNames = { "Download Void Launcher", "Connect to your TV", "Install on your TV", "Try to make it the home screen" };
 
     readonly Adb adb = new();
     readonly SideBar side = new();
@@ -138,7 +138,7 @@ sealed class MainForm : Form
         steps.Add(Heading("What happens next"));
         steps.Add(new StepRow(1, "You switch on debugging on the TV (we show you how)."));
         steps.Add(new StepRow(2, "We find your TV on your network."));
-        steps.Add(new StepRow(3, "We install Void Launcher and make it your home screen."));
+        steps.Add(new StepRow(3, "We install Void Launcher on your TV and try to make it your home screen."));
         var note = p.Add(new Card());
         note.Add(Heading("Good to know"));
         note.Add(Body("Windows may say \"unknown publisher\" when this app starts, because it is not code-signed. Choose More info, then Run anyway. The app downloads Google's official adb tool and the Void Launcher release from GitHub."));
@@ -375,8 +375,12 @@ sealed class MainForm : Form
             stage = 3; SetStage(3, StageState.Active);
             var home = await adb.RunAsync($"-s {addr} shell cmd package set-home-activity {Core.LauncherActivity}", 20000, cts.Token);
             Log(home.Output);
-            bool homeSet = home.Code == 0 && !home.Output.Contains("Exception") && !home.Output.Contains("Error");
             await adb.RunAsync($"-s {addr} shell am start -a android.intent.action.MAIN -c android.intent.category.HOME", 20000, cts.Token);
+            await Task.Delay(2500, cts.Token);
+            var top = await adb.RunAsync($"-s {addr} shell dumpsys activity activities", 30000, cts.Token);
+            // Android often answers "Success" to set-home-activity and still keeps its own home screen, so check what is really on screen.
+            bool homeSet = top.Output.Split('\n').Any(l => l.Contains("ResumedActivity", StringComparison.OrdinalIgnoreCase) && l.Contains(Core.LauncherPackage));
+            Log(homeSet ? "Void Launcher is the home screen." : "The TV kept its own home screen.");
             SetStage(3, StageState.Done);
             ShowResult(true, homeSet, "");
         }
@@ -397,14 +401,22 @@ sealed class MainForm : Form
         if (resultBox != null)
         {
             var card = resultBox.Add(new Card());
-            if (ok)
+            if (ok && homeSet)
             {
                 card.Add(new Para("All set!", 16f, Theme.Ok, true));
-                card.Add(Body(homeSet ? "Void Launcher is now your home screen." : "Void Launcher is installed."));
-                card.Add(new StepRow(1, "On the TV remote, press the Home button."));
-                card.Add(new StepRow(2, "If the TV asks which launcher to use, choose Void Launcher and select Always."));
+                card.Add(Body("Void Launcher is now your home screen."));
+                card.Add(new StepRow(1, "Press the Home button on the TV remote any time to come back to it."));
+                card.Add(new StepRow(2, "Highlight an app and long-press OK (or press Menu) to pin it to Favorites."));
+            }
+            else if (ok)
+            {
+                card.Add(new Para("Installed!", 16f, Theme.Ok, true));
+                card.Add(Body("Most Android TVs keep their own home screen when you press Home, so Void Launcher is not the Home button yet. You can still use it right now:"));
+                card.Add(new StepRow(1, "On the TV, open your apps list (the Apps row or All apps)."));
+                card.Add(new StepRow(2, "Select Void Launcher."));
                 card.Add(new StepRow(3, "Highlight an app and long-press OK (or press Menu) to pin it to Favorites."));
-                card.Add(Body("Some TV brands, such as Fire TV, don't let you replace the home screen. Void Launcher still opens from the apps list."));
+                card.Add(Body("Want the Home button to open Void Launcher too? On many TVs that works with one reversible command."));
+                card.Add(new Para("Open the Home button guide").AsLink(() => OpenUrl(Core.GuideUrl)));
             }
             else
             {

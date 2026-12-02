@@ -27,10 +27,11 @@ class InstallerTest {
         Dadb.create(host, port, keys).use { adb ->
             val packages = adb.shell("pm list packages").allOutput
             assertTrue("launcher not installed: $packages", packages.contains("package:" + Installer.LAUNCHER_PACKAGE))
-            val home = adb.shell(
-                "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME"
-            ).allOutput
-            if (homeSet) assertTrue("reported home set but resolved home is: $home", home.contains(Installer.LAUNCHER_PACKAGE))
+            adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME")
+            Thread.sleep(2500)
+            val top = adb.shell("dumpsys activity activities").allOutput
+            val ours = top.lineSequence().any { it.contains("ResumedActivity", ignoreCase = true) && it.contains(Installer.LAUNCHER_PACKAGE) }
+            assertTrue("installer said homeSet=$homeSet but the foreground check says $ours", homeSet == ours)
         }
     }
 }

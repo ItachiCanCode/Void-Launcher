@@ -51,7 +51,7 @@ class MainActivity : Activity() {
     private var logView: TextView? = null
 
     private val stageLabels = listOf(
-        "Download Void Launcher", "Connect to your TV", "Install on your TV", "Set as your home screen"
+        "Download Void Launcher", "Connect to your TV", "Install on your TV", "Try to make it the home screen"
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -163,7 +163,7 @@ class MainActivity : Activity() {
             ui.heading("What happens next"),
             ui.stepRow(1, "You switch on debugging on the TV (we show you how)."),
             ui.stepRow(2, "We find your TV on your Wi-Fi."),
-            ui.stepRow(3, "We install Void Launcher and make it your home screen.")
+            ui.stepRow(3, "We install Void Launcher on your TV and try to make it your home screen.")
         )
     )
 
@@ -385,14 +385,24 @@ class MainActivity : Activity() {
         val box = resultBox ?: return
         box.removeAllViews()
         box.visibility = View.VISIBLE
-        if (ok) {
+        if (ok && homeSet) {
             box.addView(ui.card(
                 ui.text("All set!", 22f, Ui.OK, true),
-                ui.body(if (homeSet) "Void Launcher is now your home screen." else "Void Launcher is installed."),
-                ui.stepRow(1, "On the TV remote, press the Home button."),
-                ui.stepRow(2, "If the TV asks which launcher to use, choose Void Launcher and select Always."),
+                ui.body("Void Launcher is now your home screen."),
+                ui.stepRow(1, "Press the Home button on the TV remote any time to come back to it."),
+                ui.stepRow(2, "Highlight an app and long-press OK (or press Menu) to pin it to Favorites.")
+            ))
+        } else if (ok) {
+            box.addView(ui.card(
+                ui.text("Installed!", 22f, Ui.OK, true),
+                ui.body("Most Android TVs keep their own home screen when you press Home, so Void Launcher is not the Home button yet. You can still use it right now:"),
+                ui.stepRow(1, "On the TV, open your apps list (the Apps row or All apps)."),
+                ui.stepRow(2, "Select Void Launcher."),
                 ui.stepRow(3, "Highlight an app and long-press OK (or press Menu) to pin it to Favorites."),
-                ui.body("Some TV brands, such as Fire TV, don't let you replace the home screen. Void Launcher still opens from the apps list.")
+                ui.body("Want the Home button to open Void Launcher too? On many TVs that works with one reversible command. Tap below for the step-by-step guide."),
+                ui.button("Open the Home button guide", false) {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Installer.GUIDE_URL))) } catch (_: Throwable) {}
+                }
             ))
         } else {
             box.addView(ui.card(
