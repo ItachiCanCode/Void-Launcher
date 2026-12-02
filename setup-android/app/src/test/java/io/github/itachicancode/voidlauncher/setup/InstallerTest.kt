@@ -21,7 +21,7 @@ class InstallerTest {
         assumeTrue("no TV or emulator configured", host != null && apk != null && apk.exists())
         val keys = Installer.keyPair(Files.createTempDirectory("adbkeys").toFile())
         val steps = mutableListOf<String>()
-        val homeSet = Installer.install(host!!, port, keys, apk!!) { steps += it }
+        val homeSet = Installer.install(host!!, port, keys, apk!!, say = { steps.add(it) })
         println("installer steps: $steps, homeSet=$homeSet")
 
         Dadb.create(host, port, keys).use { adb ->
