@@ -1,11 +1,12 @@
 # Void Launcher
 
-![Build APK](https://github.com/ItachiCanCode/Custom-TV/actions/workflows/build.yml/badge.svg)
+![Build APK](https://github.com/ItachiCanCode/Void-Launcher/actions/workflows/build.yml/badge.svg)
 
 A custom **Android TV home launcher** with a frosted-glass look, animated background, clock and date, a Favorites row, and quick Wi-Fi and Settings buttons. Fully D-pad (remote) driven, with no third-party dependencies.
 
 ## Features
 - Shows all installed Leanback and regular launcher apps in a wrapping A-Z grid, with names always visible
+- Every app keeps its **original artwork**: its own TV banner, or its real icon on a backdrop tinted from the icon's colors
 - **Favorites** row, plus a long-press menu on any app: pin/unpin, App info, Uninstall
 - Focus animations (scale and glass highlight) with smooth scrolling
 - Clock, date, and **Wi-Fi** and **Settings** shortcuts in the header
@@ -17,7 +18,7 @@ A custom **Android TV home launcher** with a frosted-glass look, animated backgr
 - A way to sideload an APK (for example `adb` or a file-manager app)
 
 ## Install
-1. Download `VoidLauncher.apk` from the latest [Release](https://github.com/ItachiCanCode/Custom-TV/releases/latest).
+1. Download `VoidLauncher.apk` from the latest [Release](https://github.com/ItachiCanCode/Void-Launcher/releases/latest).
    (Or, for the newest unreleased build, download the `VoidLauncher-debug-apk` artifact from the latest **Build APK** run in the Actions tab.)
 2. Sideload `VoidLauncher.apk` onto your TV, for example:
    ```
@@ -54,7 +55,7 @@ Output: `app/build/outputs/apk/debug/VoidLauncher-debug.apk`
 ```
 app/                    Void Launcher (the TV app)
   src/main/AndroidManifest.xml                 HOME + LEANBACK_LAUNCHER intent filter
-  src/main/java/com/example/voidlauncher/MainActivity.kt  UI, app list, favorites, GlassDrawable
+  src/main/java/io/github/itachicancode/voidlauncher/MainActivity.kt  UI, app list, favorites, GlassDrawable
 setup-android/          phone app that installs the launcher on a TV over ADB
 setup-windows/          Windows app that does the same (.NET WinForms)
 .github/workflows/
@@ -81,7 +82,7 @@ setup-windows/          Windows app that does the same (.NET WinForms)
 See [CONTRIBUTING.md](CONTRIBUTING.md). For the code layout, conventions, and verification checklist, see [CLAUDE.md](CLAUDE.md), which works for humans and AI assistants alike.
 
 ## Status
-**Beta.** Expect rough edges. Please report problems in [Issues](https://github.com/ItachiCanCode/Custom-TV/issues).
+**Beta.** Expect rough edges. Please report problems in [Issues](https://github.com/ItachiCanCode/Void-Launcher/issues).
 
 ## License
 MIT. See [LICENSE](LICENSE).

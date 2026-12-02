@@ -1,50 +1,160 @@
 #!/usr/bin/env bash
-# Runs against a booted TV emulator: installs the launcher, opens it, presses remote keys,
-# opens the app menu, saves screenshots, and fails if the app crashed.
-# Failure reasons are emitted as GitHub annotations so they show up without opening logs.
-# Usage: scripts/smoke-test.sh <api-level>
+# Behavior test against a booted TV emulator. Installs the launcher exactly like the setup apps do,
+# then drives it with remote keys and reads the real on-screen contents (uiautomator) to check:
+# header, sections, app tiles, the app menu, pinning, persistence after restart, unpinning, Back, no crash.
+# Failure reasons are emitted as GitHub annotations. Usage: scripts/smoke-test.sh <api-level>
 set -u
 API="${1:-x}"
-PKG=com.example.voidlauncher
+PKG=io.github.itachicancode.voidlauncher
 APK=app/build/outputs/apk/debug/VoidLauncher-debug.apk
 OUT=smoke-out
+HINT="Long-press any app to pin it here"
 mkdir -p "$OUT"
 
 annotate() {  # level, message
   local m="$2"; m="${m//'%'/'%25'}"; m="${m//$'\r'/'%0D'}"; m="${m//$'\n'/'%0A'}"
   echo "::$1 title=API $API smoke::$m"
 }
+fail() {
+  local on_screen logs
+  on_screen=$(grep -o 'text="[^"]\+"' "$OUT/ui.xml" 2>/dev/null | head -25 | tr '
+' ' ')
+  adb logcat -d > "$OUT/api$API-logcat.txt" 2>/dev/null
+  logs=$(grep -iE "AndroidRuntime|$PKG" "$OUT/api$API-logcat.txt" | tail -15)
+  annotate error "$1
+on screen: $on_screen
+logcat: $logs"
+  adb exec-out screencap -p > "$OUT/api$API-failure.png" 2>/dev/null
+  exit 1
+}
 shot() { adb exec-out screencap -p > "$OUT/api$API-$1.png" 2>/dev/null || true; }
 key()  { adb shell input keyevent "$1"; sleep 1; }
 
-INSTALL_OUT=$(adb install -r "$APK" 2>&1) || { annotate error "install failed: $INSTALL_OUT"; exit 1; }
+dump() {  # read what is really on screen
+  local i
+  for i in 1 2 3; do
+    adb shell uiautomator dump --compressed /sdcard/ui.xml > "$OUT/dump.log" 2>&1
+    adb exec-out cat /sdcard/ui.xml > "$OUT/ui.xml" 2>/dev/null
+    grep -q "<hierarchy" "$OUT/ui.xml" && return 0
+    sleep 2
+  done
+  fail "could not read the screen: $(cat "$OUT/dump.log")"
+}
+has_text() { grep -q "text=\"$1\"" "$OUT/ui.xml"; }
+tap_text() {
+  local xy
+  xy=$(python3 - "$1" "$OUT/ui.xml" << 'PY'
+import re, sys
+import xml.etree.ElementTree as ET
+want, path = sys.argv[1], sys.argv[2]
+for n in ET.parse(path).iter("node"):
+    if n.get("text") == want:
+        x1, y1, x2, y2 = map(int, re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds")).groups())
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PY
+)
+  [ -n "$xy" ] || fail "could not find '$1' on screen"
+  adb shell input tap $xy
+  sleep 2
+}
+
+focus_tile() {  # press DPAD-down until a launcher tile (a node with a content description) has focus
+  local i
+  for i in 1 2 3 4 5 6; do
+    dump
+    python3 - "$OUT/ui.xml" << 'PY' && return 0
+import sys
+import xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).iter("node"):
+    if n.get("focused") == "true" and n.get("content-desc"):
+        sys.exit(0)
+sys.exit(1)
+PY
+    key KEYCODE_DPAD_DOWN
+  done
+  return 1
+}
+
+# 1) Install the way the setup apps do, and make it the home app
+INSTALL_OUT=$(adb install -r "$APK" 2>&1) || fail "install failed: $INSTALL_OUT"
+SETHOME=$(adb shell cmd package set-home-activity "$PKG/.MainActivity" 2>&1)
+resumed() { adb shell dumpsys activity activities 2>/dev/null | grep -iE "ResumedActivity" | head -1; }
+key KEYCODE_HOME; sleep 4
+TOP=$(resumed)
+if echo "$TOP" | grep -q "$PKG"; then
+  annotate notice "set-home-activity makes the HOME key open Void Launcher"
+else
+  STOCK=$(echo "$TOP" | grep -oE "[a-zA-Z0-9_.]+/" | head -1 | tr -d '/')
+  if [ -n "$STOCK" ] && [ "$API" -ge 24 ]; then
+    adb shell pm disable-user --user 0 "$STOCK" > /dev/null 2>&1
+    key KEYCODE_HOME; sleep 5
+    AFTER=$(resumed)
+    adb shell pm enable "$STOCK" > /dev/null 2>&1
+    if echo "$AFTER" | grep -q "$PKG"; then
+      annotate notice "set-home-activity said '$SETHOME' but HOME still opened $STOCK. Disabling $STOCK made HOME open Void Launcher (restored afterwards): the README workaround works"
+    else
+      annotate warning "HOME opens $STOCK even after disabling it. Foreground: $AFTER"
+    fi
+  else
+    annotate warning "HOME key opens: $TOP (set-home said: $SETHOME)"
+  fi
+fi
+
+# 2) Launch and check the screen content
 adb logcat -c
 START_OUT=$(adb shell am start -n "$PKG/.MainActivity" 2>&1)
 sleep 12
 shot 1-home
-for k in KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_LEFT KEYCODE_DPAD_UP; do key $k; done
+dump
+has_text "Home"       || fail "header title 'Home' not on screen. am start: $START_OUT"
+has_text "All Apps"   || fail "'All Apps' section not on screen"
+has_text "$HINT"      || fail "expected the empty-favorites hint on a fresh install"
+TILES=$(grep -c 'content-desc="[^"]\+"' "$OUT/ui.xml")
+[ "$TILES" -ge 1 ] || fail "no app tiles found on screen"
+annotate notice "screen OK: $TILES app tiles visible"
+
+# 3) Remote navigation
+for k in KEYCODE_DPAD_DOWN KEYCODE_DPAD_RIGHT KEYCODE_DPAD_LEFT KEYCODE_DPAD_UP; do key $k; done
 shot 2-after-navigation
-key KEYCODE_DPAD_DOWN
+
+# 4) App menu -> pin to Favorites
+focus_tile || fail "no app tile could be focused with the D-pad"
 key KEYCODE_MENU
-sleep 2
-shot 3-app-menu
-key KEYCODE_BACK            # closes the dialog
-key KEYCODE_BACK            # Back must not close the launcher
-sleep 2
-shot 4-after-back
+sleep 1; shot 3-app-menu; dump
+has_text "Pin to Favorites" || fail "app menu did not open (no 'Pin to Favorites')"
+has_text "App info"         || fail "app menu is missing 'App info'"
+has_text "Uninstall"        || fail "app menu is missing 'Uninstall'"
+tap_text "Pin to Favorites"
+dump
+has_text "$HINT" && fail "pinning had no effect: empty-favorites hint is still shown"
+shot 4-pinned
+
+# 5) Favorite survives a restart
+adb shell am force-stop "$PKG"
+adb shell am start -n "$PKG/.MainActivity" > /dev/null 2>&1
+sleep 8; dump
+has_text "$HINT" && fail "favorite was not saved across a restart"
+
+# 6) Unpin
+focus_tile || fail "no favorite tile could be focused after the restart"
+key KEYCODE_MENU
+sleep 1; dump
+has_text "Remove from Favorites" || fail "menu on a favorite does not offer 'Remove from Favorites'"
+tap_text "Remove from Favorites"
+dump
+has_text "$HINT" || fail "unpinning did not restore the empty-favorites hint"
+annotate notice "pin, persist and unpin all work"
+
+# 7) Back must not leave the launcher
+key KEYCODE_BACK; key KEYCODE_BACK
+sleep 2; shot 5-after-back
 adb logcat -d > "$OUT/api$API-logcat.txt"
 
-# Only crashes of OUR process count (the emulator's own system apps may crash on their own).
 if grep -q "Process: $PKG," "$OUT/api$API-logcat.txt"; then
-  annotate error "launcher crash detected:
+  fail "launcher crash detected:
 $(grep -B1 -A30 "Process: $PKG," "$OUT/api$API-logcat.txt" | head -45)"
-  exit 1
 fi
-if ! adb shell "ps -A 2>/dev/null || ps" | grep -q "$PKG"; then
-  annotate error "launcher process not running after start. am start said: $START_OUT
-logcat tail:
-$(grep -i "voidlauncher\|AndroidRuntime\|ActivityManager" "$OUT/api$API-logcat.txt" | tail -25)"
-  exit 1
-fi
+adb shell "ps -A 2>/dev/null || ps" | grep -q "$PKG" || fail "launcher process not running at the end"
 annotate notice "PASS"
 echo "PASS: API $API"
