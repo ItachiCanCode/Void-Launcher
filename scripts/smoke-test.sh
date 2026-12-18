@@ -21,7 +21,7 @@ fail() {
   on_screen=$(grep -o 'text="[^"]\+"' "$OUT/ui.xml" 2>/dev/null | head -25 | tr '
 ' ' ')
   adb logcat -d > "$OUT/api$API-logcat.txt" 2>/dev/null
-  logs=$(grep -iE "AndroidRuntime|$PKG" "$OUT/api$API-logcat.txt" | tail -15)
+  logs=$(grep -E "VoidLauncher|AndroidRuntime: (FATAL|Shutting)|FATAL EXCEPTION" "$OUT/api$API-logcat.txt" | tail -12)
   annotate error "$1
 on screen: $on_screen
 logcat: $logs"
@@ -78,7 +78,7 @@ PY
 }
 
 open_menu_once() {  # tries the Menu key, then a touch long-press on the first tile; reports which worked
-  key KEYCODE_MENU; sleep 1; dump
+  key KEYCODE_MENU; sleep 2; dump
   if has_text "App info"; then annotate notice "app menu opened with the Menu key"; return 0; fi
   local xy
   xy=$(python3 - "$OUT/ui.xml" << 'PY'
@@ -92,7 +92,7 @@ for n in ET.parse(sys.argv[1]).iter("node"):
 PY
 )
   if [ -n "$xy" ]; then
-    adb shell input swipe $xy $xy 1200; sleep 2; dump
+    adb shell input swipe $xy $xy 1200; sleep 3; dump
     if has_text "App info"; then annotate notice "app menu opened with a touch long-press (the Menu key did nothing on this system)"; return 0; fi
   fi
   return 1

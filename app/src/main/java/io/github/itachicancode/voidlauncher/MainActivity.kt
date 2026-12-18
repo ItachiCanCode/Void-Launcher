@@ -221,6 +221,7 @@ class MainActivity : Activity() {
 
     /** Long-press menu: pin/unpin, app info, uninstall. */
     private fun showMenu(e: AppEntry) {
+        Log.d("VoidLauncher", "showMenu for ${e.pkg}")
         val pinned = e.pkg in favs()
         val items = arrayOf(if (pinned) "Remove from Favorites" else "Pin to Favorites", "App info", "Uninstall")
         android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -401,6 +402,7 @@ class MainActivity : Activity() {
         }
         // For remotes where long-press is unreliable: Menu / Info / Y opens the app menu.
         if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_INFO || keyCode == KeyEvent.KEYCODE_BUTTON_Y) {
+            Log.d("VoidLauncher", "menu key $keyCode, focus=${currentFocus?.javaClass?.simpleName}, app=${(currentFocus?.tag as? AppEntry)?.pkg}")
             (currentFocus?.tag as? AppEntry)?.let { showMenu(it); return true }
         }
         return if (keyCode == KeyEvent.KEYCODE_BACK) true else super.onKeyDown(keyCode, event)
