@@ -1,79 +1,67 @@
 # CLAUDE.md
 
-Guidance for Claude (and other AI assistants) working in this repository.
+Guidance for Claude and other AI assistants (and people) working in this repository.
 
 ## What this is
 
-**Void Launcher** is a custom Android TV home-screen launcher. It lists installed apps as tiles, supports a pinned **Favorites** row, and uses a frosted-glass visual style with animated background blobs and a clock. It is driven entirely by the D-pad (TV remote).
+**Void Launcher** is a custom Android TV / Google TV home screen, plus two setup apps that install it on a TV over ADB.
 
-- Package / applicationId: `io.github.itachicancode.voidlauncher`
-- Single module: `:app` (root project name `VoidLauncher`)
-- Language: Kotlin, plain Android `Activity` and `android.widget` views. No Compose, no AndroidX, no XML layouts.
+| Part | Folder | Language / UI | Package or output |
+|---|---|---|---|
+| TV launcher | `app/` | Kotlin, framework views only (no Compose, no AndroidX, no XML layouts) | `io.github.itachicancode.voidlauncher` |
+| Phone setup app | `setup-android/` | Kotlin, framework views; one library: `dev.mobile:dadb` (ADB client) | `io.github.itachicancode.voidlauncher.setup` |
+| Windows setup app | `setup-windows/` | C# / .NET 8 WinForms, all controls drawn in code | `VoidLauncherSetup.exe` |
+
+Release asset names are part of the contract: the setup apps download `releases/latest/download/VoidLauncher.apk`. Do not rename it without changing `Installer.APK_URL` (Kotlin) and `Core.ApkUrl` (C#).
 
 ## Toolchain (match CI)
 
-| Thing | Version |
-|---|---|
-| Android Gradle Plugin | 8.5.2 |
-| Kotlin | 1.9.24 |
-| Gradle | 8.7 |
-| JDK | 17 (Temurin) |
-| compileSdk / targetSdk | 34 |
-| minSdk | 21 |
+Android Gradle Plugin 8.5.2, Kotlin 1.9.24, Gradle 8.7 (wrapper checked in: use `./gradlew`), JDK 17, compileSdk/targetSdk 34. Launcher minSdk **21**, phone setup app minSdk **24** (dadb cannot talk to adbd older than Android 7).
 
-There is **no Gradle wrapper** checked in. CI installs Gradle 8.7 via `gradle/actions/setup-gradle`. Locally, use Android Studio or a system Gradle 8.7.
-
-## Build
+## Build and test
 
 ```
-gradle assembleDebug --no-daemon
-# output: app/build/outputs/apk/debug/VoidLauncher-debug.apk
+./gradlew assembleDebug lintDebug                 # launcher; lint fails on APIs newer than minSdk (NewApi)
+cd setup-android && ./gradlew testDebugUnitTest assembleDebug
+dotnet publish setup-windows/VoidLauncherSetup.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 ```
 
-CI (`.github/workflows/build.yml`, "Build APK") runs this on every push and on manual dispatch, and uploads the APK as the `VoidLauncher-debug-apk` artifact. **A green CI run is the main check that a change compiles.** There are no unit or instrumentation tests yet.
+Outputs are named after the product: `VoidLauncher-debug.apk`, `VoidLauncherSetup-debug.apk` (set via `base.archivesName`).
 
-## Code layout
+CI (`.github/workflows/`):
+- `build.yml` builds the launcher and runs lint. `build-setup.yml` builds both setup apps and runs the phone app's unit tests.
+- `compat.yml` (**TV Compatibility**) boots TV emulators (matrix of API levels) and runs `scripts/emulator-checks.sh`: the phone app's installer against the emulator, then `scripts/smoke-test.sh`, which installs the launcher, reads the real screen with uiautomator, opens the app menu, pins, restarts, unpins, checks Back and crashes, and experiments with the Home button. Results are published as GitHub annotations (a failure message includes what was on screen).
+- `release.yml` runs on `v*` tags: builds all three apps, writes `SHA256SUMS.txt`, publishes the release. `scripts/ci-gradle.sh` republishes Gradle errors as annotations.
+- Nothing in this sandbox-style environment can build Android: **CI is the compiler.** Read failures from check-run annotations.
 
-```
-app/src/main/
-  AndroidManifest.xml                      # HOME + LEANBACK_LAUNCHER intent filter, <queries> for package visibility
-  java/io/github/itachicancode/voidlauncher/MainActivity.kt   # all app logic + GlassDrawable
-  res/values/styles.xml                    # Theme.VoidLauncher (transparent, shows wallpaper)
-  res/drawable/banner.xml                  # TV banner (solid blue rectangle)
-```
+## Launcher code (`app/src/main/java/io/github/itachicancode/voidlauncher/MainActivity.kt`)
 
-### `MainActivity.kt`
-- `onCreate` installs an uncaught-exception handler that saves the stack trace to SharedPreferences (`launcher` / `crash`). On next launch, `showCrash()` displays it on screen. Pressing OK/Enter clears it and calls `recreate()`.
-- `buildUi()` creates the root `FrameLayout` (gradient background plus three animated "blob" views) and the vertical `content` container.
-- `loadApps()` queries `CATEGORY_LEANBACK_LAUNCHER` and `CATEGORY_LAUNCHER`, excludes this app, de-duplicates by package, and sorts by label.
-- `render()` rebuilds the whole screen: header (title, Wi-Fi and Settings buttons via `headerButton()`, date and time `TextClock`s), Favorites section (or a hint), and All Apps section (a wrapping `GridLayout` built by `gridSection()`; the whole screen sits in a vertical `ScrollView`).
-- `tile()` builds one app tile: the app's own banner, or its real icon over a backdrop tinted by `dominantColor()`/`shade()`; glass edge highlight, an always-visible label (brighter on focus), focus scale/elevation animation, click to launch, long-press opens `showMenu()` (pin/unpin, app info, uninstall).
-- `centerInRow()` animates horizontal scrolling itself. `SmoothScroll` disables the framework's focus-jump scrolling.
-- `onKeyDown` swallows Back so the home screen never closes.
-- `GlassDrawable` is a custom `Drawable` (translucent fill, top sheen, gradient edge stroke). Its `intensity` property is animated on focus.
+- `onCreate` installs an uncaught-exception handler that stores the stack trace in SharedPreferences (`launcher` / `crash`); the next start shows it on screen and OK clears it.
+- `buildUi()` builds the gradient background, animated blobs (hardware layer; not animated on low-RAM devices) and a vertical `ScrollView` holding `content`.
+- `loadApps()` lists `LEANBACK_LAUNCHER` and `LAUNCHER` activities, excluding this app, de-duplicated and sorted.
+- `render()` rebuilds the screen: header (title, `headerButton()`s for Wi-Fi and Settings that are hidden if the TV has no such screen, date and time `TextClock`s), Favorites row (or the hint "Long-press any app to pin it here"), All Apps as a `GridLayout` (`gridSection()`).
+- `tile()` shows the app's own banner, else its real icon on a backdrop tinted by `dominantColor()`/`shade()`; it sets `contentDescription` (used by the tests) and `tag = AppEntry` (used by the Menu key). Long-press, or Menu / Info / Y, opens `showMenu()`: pin/unpin, App info, Uninstall.
+- Favorites are a `Set<String>` of package names in SharedPreferences `launcher` / `favs`.
+- Back is swallowed on purpose so the home screen never closes.
 
-### Persistence
-SharedPreferences file `launcher`:
-- `favs`: `Set<String>` of pinned package names
-- `crash`: last uncaught stack trace (transient)
+## Setup apps
+
+- Android: `Installer.kt` (no Android APIs: download, ADB key, `install()`, `parseTarget()`, `explain()`), `Scanner.kt` (finds TVs with port 5555 open in the local /24), `Ui.kt` (view factory), `MainActivity.kt` (four-step wizard). `install()` falls back to push + `pm install` if the streaming install fails, and **checks what is really on screen** (`dumpsys activity activities`) instead of trusting `set-home-activity`, which answers "Success" while Android TV keeps its own launcher.
+- Windows: `Core.cs` (parsing, scanning, adb download/run, `Explain()`), `Ui.cs` (drawn controls: `VStack`, `Card`, `Para`, `StepRow`, `PillButton`, `StageRow`, `Meter`, `SideBar`), `MainForm.cs` (wizard). All pixel sizes go through `Theme.S()` for high-DPI. `adb start-server` is started without redirected pipes, otherwise the daemon keeps the pipes open and output reading hangs.
+- Both mirror each other: same four steps, same wording, same honest handling of the Home button.
 
 ## Conventions and gotchas
 
-- Keep it dependency-free (framework APIs only) unless there is a strong reason; the build files declare no libraries.
-- UI is built in code. Sizes are expressed in dp and multiplied by the `dp` density field. Follow that pattern rather than adding XML layouts.
-- Focus and D-pad navigation are the primary input. Anything new must be reachable and visibly focused with the remote. Touch is secondary.
-- Watch Kotlin literal pitfalls with ARGB hex colors: values above `0x7FFFFFFF` overflow `Int` and need `.toInt()` (this broke the build once).
-- The Back key is intentionally consumed. Do not remove this without providing another way to avoid leaving the launcher in a bad state.
-- Keep the crash-report path working; it is the main debugging tool on real TV hardware where no logcat is handy.
-- Package visibility on Android 11+ depends on the `<queries>` block in the manifest. If app listing breaks, check it first.
+- Launcher: framework APIs only, sizes in dp times the `dp` field, D-pad first (everything must be reachable and visibly focused with a remote), no network permission.
+- ARGB hex colors above `0x7FFFFFFF` need `.toInt()`.
+- A trailing lambda binds to the **last** parameter. When you add a parameter to `Installer.install`, check its callers and tests.
+- Package visibility on Android 11+ depends on the `<queries>` block in the launcher manifest.
+- Keep the docs in step: `README.md` (user-facing, includes the verified Home-button workaround), `CHANGELOG.md`, this file.
+- `tools/make_assets.py` regenerates `banner.png`, `docs/banner.png` and `app.ico` (needs Pillow). The app icons are hand-written vector drawables.
 
-## Verifying changes
+## Facts established by testing (do not undo without re-testing)
 
-1. Push to a branch and confirm the **Build APK** workflow is green.
-2. Download the `VoidLauncher-debug-apk` artifact and sideload it onto an Android TV / Google TV device or emulator.
-3. Set it as the default home app and check: tiles render, D-pad focus moves and animates, an app launches, long-press pins and unpins, the clock shows, and Back does nothing.
-
-## Making changes
-
-- Prefer small, focused commits on a branch, then open a PR to `main`.
-- Update this file when the toolchain, layout, or conventions change.
+- `cmd package set-home-activity` reports Success but the Home button still opens the stock launcher on Android TV emulators (API 26, 28, 30, 34).
+- Disabling the stock launcher (`pm disable-user --user 0 <pkg>`) makes Home open Void Launcher; `pm enable <pkg>` restores it. Verified on emulators API 26 and 28.
+- dadb 1.2.10 cannot connect to Android 6 and older (`Failed to parse features`); the Windows app (real adb) can.
+- Android TV 11+ images ask to approve a new ADB key; CI pre-authorizes one through `adb root`.

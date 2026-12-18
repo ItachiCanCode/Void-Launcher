@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.itachicancode.voidlauncher.setup"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.0.0-beta3"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

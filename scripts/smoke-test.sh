@@ -15,6 +15,7 @@ annotate() {  # level, message
   local m="$2"; m="${m//'%'/'%25'}"; m="${m//$'\r'/'%0D'}"; m="${m//$'\n'/'%0A'}"
   echo "::$1 title=API $API smoke::$m"
 }
+trap 'rc=$?; [ $rc -ne 0 ] && echo "::error title=API $API script::exited with code $rc at line $LINENO, last command: $BASH_COMMAND"' EXIT
 fail() {
   local on_screen logs
   on_screen=$(grep -o 'text="[^"]\+"' "$OUT/ui.xml" 2>/dev/null | head -25 | tr '

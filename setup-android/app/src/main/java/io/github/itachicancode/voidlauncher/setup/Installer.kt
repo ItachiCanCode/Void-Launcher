@@ -61,13 +61,16 @@ object Installer {
             try {
                 adb.install(apk)
             } catch (t: Throwable) {
-                // Some TVs reject the streaming install: fall back to the classic "copy then pm install".
+                // Some TVs reject the streaming install (and may drop the connection): fall back to the
+                // classic "copy the file, then pm install", on a fresh connection.
                 say("Direct install failed (${t.message}). Trying the classic method...")
-                val remote = "/data/local/tmp/voidlauncher.apk"
-                adb.push(apk, remote)
-                val r = adb.shell("pm install -r $remote")
-                adb.shell("rm $remote")
-                if (!r.allOutput.contains("Success")) throw RuntimeException("Install failed: " + r.allOutput.trim())
+                Dadb.create(host, port, keys).use { retry ->
+                    val remote = "/data/local/tmp/voidlauncher.apk"
+                    retry.push(apk, remote)
+                    val r = retry.shell("pm install -r $remote")
+                    retry.shell("rm $remote")
+                    if (!r.allOutput.contains("Success")) throw RuntimeException("Install failed: " + r.allOutput.trim())
+                }
             }
             say("Installed.")
             onStage(Stage.SETTING_HOME)

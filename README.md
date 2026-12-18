@@ -1,88 +1,147 @@
 # Void Launcher
 
-![Build APK](https://github.com/ItachiCanCode/Void-Launcher/actions/workflows/build.yml/badge.svg)
+![Void Launcher](docs/banner.png)
 
-A custom **Android TV home launcher** with a frosted-glass look, animated background, clock and date, a Favorites row, and quick Wi-Fi and Settings buttons. Fully D-pad (remote) driven, with no third-party dependencies.
+[![Build APK](https://github.com/ItachiCanCode/Void-Launcher/actions/workflows/build.yml/badge.svg)](https://github.com/ItachiCanCode/Void-Launcher/actions/workflows/build.yml)
+[![Setup apps](https://github.com/ItachiCanCode/Void-Launcher/actions/workflows/build-setup.yml/badge.svg)](https://github.com/ItachiCanCode/Void-Launcher/actions/workflows/build-setup.yml)
+[![TV Compatibility](https://github.com/ItachiCanCode/Void-Launcher/actions/workflows/compat.yml/badge.svg)](https://github.com/ItachiCanCode/Void-Launcher/actions/workflows/compat.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A custom home screen for **Android TV and Google TV**: a frosted-glass look, an app grid that shows every app's own artwork, a Favorites row, a clock, and quick Wi-Fi and Settings shortcuts. Built for the remote, with no ads, no analytics and no third-party libraries. **Beta.**
 
 ## Features
-- Shows all installed Leanback and regular launcher apps in a wrapping A-Z grid, with names always visible
-- Every app keeps its **original artwork**: its own TV banner, or its real icon on a backdrop tinted from the icon's colors
-- **Favorites** row, plus a long-press menu on any app: pin/unpin, App info, Uninstall
-- Focus animations (scale and glass highlight) with smooth scrolling
-- Clock, date, and **Wi-Fi** and **Settings** shortcuts in the header
-- On-screen crash report on the next launch, for debugging on real TV hardware
-- Back never closes the home screen
+- **All your apps in a grid**, A to Z, with names always visible. Each app keeps its **original artwork**: its own TV banner, or its real icon on a backdrop tinted from the icon's colors.
+- **Favorites row** on top. Pin the apps you use most.
+- **App menu** on any app: pin or unpin, App info, Uninstall. Open it with a long-press on OK, or the Menu / Info button on your remote.
+- **Header** with the clock and date, plus Wi-Fi and Settings shortcuts (shown only if your TV has those screens).
+- Smooth focus animations and scrolling. The background animation switches itself off on low-memory TVs.
+- Back never closes the home screen.
+- If something ever goes wrong, the next start shows the error on screen (press OK to retry), so you can report it.
+- Privacy: the launcher has **no internet permission**. The only permission it asks for is the one needed to uninstall apps from the menu.
 
-## Requirements
-- Android TV / Google TV device or emulator running **Android 5.0 (API 21)** or newer
-- A way to sideload an APK (for example `adb` or a file-manager app)
+## Install on your TV
 
-## Install
-1. Download `VoidLauncher.apk` from the latest [Release](https://github.com/ItachiCanCode/Void-Launcher/releases/latest).
-   (Or, for the newest unreleased build, download the `VoidLauncher-debug-apk` artifact from the latest **Build APK** run in the Actions tab.)
-2. Sideload `VoidLauncher.apk` onto your TV, for example:
-   ```
-   adb connect <tv-ip-address>
-   adb install VoidLauncher.apk
-   ```
-3. Press **Home** and choose **Void Launcher** as the default home app.
+You need a way to send the app to the TV. The easy way is one of the **setup apps**, which walk you through every step inside the app. Download them from the [latest release](https://github.com/ItachiCanCode/Void-Launcher/releases/latest).
 
-## Easy setup apps (no command line)
-Each release includes two helpers that install the launcher on your TV for you:
-- **`VoidLauncherSetup-Android.apk`**: install on your Android phone, enter the TV's IP address, tap **Install launcher on TV**.
-- **`VoidLauncherSetup.exe`**: Windows app. Enter the TV's IP address, click **Install launcher on TV** (it fetches `adb` automatically). You can also pick a local APK.
+| | Setup app | Works with |
+|---|---|---|
+| Phone | `VoidLauncherSetup-Android.apk` | Android phone or tablet, TV on Android 7 or newer |
+| Windows PC | `VoidLauncherSetup.exe` | Windows 10 or 11 (64-bit), any Android TV |
+| Manual | `VoidLauncher.apk` | Any TV, using adb or a USB stick |
 
-Before using either: on the TV open Settings > Device Preferences > About, click **Build** 7 times, then in Developer options enable **Network/USB debugging**. Keep the phone or PC on the same Wi-Fi as the TV and accept the debugging prompt shown on the TV. TVs that only offer "Wireless debugging" with a pairing code are not supported yet.
+Both setup apps open with a guide: **Welcome, Prepare your TV, Find your TV, Install**. They scan your network for the TV, show a live checklist while installing, and explain any problem in plain words.
 
-## Controls
+### Step 1: turn on debugging on the TV (once)
+1. Open **Settings** on the TV.
+2. Go to **Device Preferences > About** (on some TVs: **System > About**).
+3. Select **Android TV OS build** (or **Build**) and press **OK 7 times**, until it says you are a developer.
+4. Press Back and open **Developer options**.
+5. Turn on **USB debugging**. If you also see **Network debugging** or **ADB debugging over network**, turn that on too.
+
+A TV that only offers *Wireless debugging* with a pairing code is not supported by the setup apps. Use a USB stick instead (see Manual install).
+
+### Step 2: run a setup app
+Open the setup app on your phone or PC, follow the four steps, and when the TV shows **Allow USB debugging?**, tick **Always allow** and choose **Allow**. Your phone or PC must be on the same network as the TV.
+
+Windows will say "unknown publisher" the first time, because the app is not code-signed. Choose **More info**, then **Run anyway**. The app downloads Google's official `adb` tool and Void Launcher from GitHub. You can check any download against `SHA256SUMS.txt` on the release page.
+
+### Manual install
+With adb on a computer (use your TV's own IP address, shown under Settings > Network & Internet):
+```
+adb connect 192.168.1.50
+adb install VoidLauncher.apk
+```
+Without a computer, copy `VoidLauncher.apk` to a USB stick, plug it into the TV and open it with a file manager app, or use a sideloading app such as *Send Files to TV*.
+
+## Using Void Launcher
+
 | Action | Remote |
 |---|---|
 | Move focus | D-pad |
-| Launch app / press a button | OK |
-| Open app menu (pin, info, uninstall) | Long-press OK, or the Menu / Info button |
-| Retry after a crash screen | OK |
+| Open an app | OK |
+| App menu (pin, info, uninstall) | Long-press OK, or the Menu / Info button |
+| After an error screen, try again | OK |
 
-## Build locally
-Requires JDK 17, the Android SDK (platform 34), and Gradle 8.7. There is no Gradle wrapper in the repo.
+When you have no favorites yet, the top row tells you how to add one.
+
+## Make it your Home button (advanced)
+
+**By default, Android TV keeps its own home screen on the Home button.** The setup apps ask Android to switch, but most TVs ignore the request, so after installing you open Void Launcher from the TV's apps list.
+
+If you want the **Home button** to open Void Launcher, the usual approach is to switch off the TV's stock launcher. It is reversible, and it is the only way I know of that works without root. In our emulator tests (Android 8 and 9 TV images) disabling the stock launcher made Home open Void Launcher, and enabling it again restored the original. I have not been able to test it on physical TVs, so treat it as "works on the emulator, reported by others to work on many TVs".
+
+1. Install Void Launcher first and make sure it opens from the apps list.
+2. With adb connected (see Manual install), find the stock launcher's name:
+   ```
+   adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+   ```
+   It usually prints `com.google.android.tvlauncher/...` (Android TV) or something like `com.google.android.apps.tv.launcherx/...` (Google TV).
+3. Disable it, using the part before the `/`:
+   ```
+   adb shell pm disable-user --user 0 com.google.android.tvlauncher
+   ```
+4. Press Home. Void Launcher opens.
+
+**To undo it at any time:**
+```
+adb shell pm enable com.google.android.tvlauncher
+```
+
+Things to know:
+- If you uninstall Void Launcher while the stock launcher is disabled, the TV may have no home screen. Run the `enable` command above to fix that.
+- Some features of the stock launcher (such as recommendations and live channels rows) will be gone while it is disabled.
+- TV system updates can switch the stock launcher back on.
+- Amazon Fire TV and some provider-locked TVs do not allow this at all.
+
+## Compatibility
+
+- **Launcher:** written for Android 5.0 (API 21) up to Android 14, at 720p, 1080p and 4K. The build fails if the code uses anything newer than Android 5.0 without a guard.
+- **Tested automatically:** every change runs the launcher on TV emulators (see the **TV Compatibility** badge and workflow). The test installs it the way the setup apps do, opens it, reads what is on screen, presses remote keys, opens the app menu, pins an app, restarts the launcher to check the pin was saved, unpins it, checks that Back does not leave, and looks for crashes.
+- **Not tested:** physical TVs. Please tell us what works and what doesn't: open an [issue](https://github.com/ItachiCanCode/Void-Launcher/issues) with your TV model and Android version.
+- **Phone setup app:** needs a phone with Android 7+ and a TV on Android 7+. For older TVs use the Windows app.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| "The TV refused the connection" | On the TV, turn on USB debugging (and Network debugging if offered), then try again. |
+| "Couldn't reach the TV" | Check the IP address, and that your phone or PC is on the same Wi-Fi or network as the TV. |
+| The TV shows "Allow USB debugging?" and nothing happens | Choose **Allow** on the TV. Tick **Always allow** so it doesn't ask again. |
+| "No TV found" when scanning | Debugging must be on (Step 1). Type the IP address by hand if the scan still misses it. |
+| "No published release" | Download `VoidLauncher.apk` from the Releases page and install it manually. |
+| The Home button still opens the old home screen | That is how Android TV works by default. See *Make it your Home button*. |
+| A red error screen appears | Photograph it, press OK to retry, and send the text in an issue. |
+| An app's tile looks wrong or has no banner | Some apps do not ship a TV banner. Void Launcher then shows the app's icon. |
+
+## Build from source
+
+You need JDK 17 and the Android SDK (platform 34). Gradle is included (`./gradlew`).
 
 ```
-gradle assembleDebug
+./gradlew assembleDebug                      # launcher -> app/build/outputs/apk/debug/VoidLauncher-debug.apk
+./gradlew lintDebug                          # fails if the code needs an API newer than Android 5.0
+
+cd setup-android
+./gradlew testDebugUnitTest assembleDebug    # phone setup app -> VoidLauncherSetup-debug.apk
+
+dotnet publish setup-windows/VoidLauncherSetup.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 ```
 
-Output: `app/build/outputs/apk/debug/VoidLauncher-debug.apk`
+Pushing a tag such as `v1.0.0` builds all three apps in GitHub Actions and publishes them, with checksums, as a release.
 
 ## Project structure
 ```
-app/                    Void Launcher (the TV app)
-  src/main/AndroidManifest.xml                 HOME + LEANBACK_LAUNCHER intent filter
-  src/main/java/io/github/itachicancode/voidlauncher/MainActivity.kt  UI, app list, favorites, GlassDrawable
-setup-android/          phone app that installs the launcher on a TV over ADB
-setup-windows/          Windows app that does the same (.NET WinForms)
-.github/workflows/
-  build.yml             builds the launcher APK on every push and PR
-  build-setup.yml       builds the Android and Windows setup apps
-  release.yml           on a v* tag, publishes the launcher and both setup apps
+app/                     the TV launcher (Kotlin, framework views only, no libraries)
+setup-android/           phone setup app (Kotlin, one library: dadb, an ADB client)
+setup-windows/           Windows setup app (C#, WinForms, drawn in code)
+scripts/                 emulator tests and CI helpers
+tools/make_assets.py     regenerates the banner, README image and Windows icon
+docs/                    README images
+.github/workflows/       build, setup-app build, TV compatibility tests, release
 ```
 
-## Compatibility
-- Built for Android TV and Google TV from Android 5.0 (API 21) through Android 14, at 720p, 1080p and 4K (all sizes are in dp, and the grid adapts to the screen width). The build fails if the code uses an API newer than Android 5.0 without a guard.
-- A CI job launches the launcher on TV emulators for Android 9, 11 and 14, presses remote keys, opens the app menu and fails on any crash (see the **TV Compatibility** workflow). Android 5.0 to 8.x are not covered by the emulator test yet, so they are untested.
-- Wi-Fi and Settings buttons only appear if the TV has those settings screens.
-- Works with a remote (D-pad), a mouse, and a gamepad.
-- **Limits:** some TVs do not let you change the default home app (for example Amazon Fire TV and some operator or OEM builds). There the launcher still installs and opens from the app list, but the Home button keeps opening the stock launcher. This can't be fixed from inside the app.
-- Not verified on physical hardware yet. Please report your TV model and Android version in Issues.
-
-## Troubleshooting
-- **Red "Launcher error" screen:** photograph or copy the text, then press OK to retry. Include the text if you file a bug.
-- **Launcher not offered when pressing Home:** some TVs restrict changing the default home app. Look under the TV's Settings for Apps or Default apps, or reboot after installing.
-- **Want the original launcher back:** change the default home app in the same Settings area, or uninstall this app.
-- **An app is missing:** only apps that declare a launcher or Leanback launcher activity are listed.
-
 ## Contributing
-See [CONTRIBUTING.md](CONTRIBUTING.md). For the code layout, conventions, and verification checklist, see [CLAUDE.md](CLAUDE.md), which works for humans and AI assistants alike.
-
-## Status
-**Beta.** Expect rough edges. Please report problems in [Issues](https://github.com/ItachiCanCode/Void-Launcher/issues).
+See [CONTRIBUTING.md](CONTRIBUTING.md). [CLAUDE.md](CLAUDE.md) explains the code layout and conventions for people and AI assistants alike. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 MIT. See [LICENSE](LICENSE).

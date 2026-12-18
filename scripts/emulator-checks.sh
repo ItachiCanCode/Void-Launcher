@@ -5,6 +5,7 @@
 set -u
 API="${1:-x}"
 annotate() { local m="$2"; m="${m//'%'/'%25'}"; m="${m//$'\r'/'%0D'}"; m="${m//$'\n'/'%0A'}"; echo "::$1 title=API $API setup-app::$m"; }
+trap 'rc=$?; [ $rc -ne 0 ] && echo "::error title=API $API script::exited with code $rc at line $LINENO, last command: $BASH_COMMAND"' EXIT
 APK_ABS="$PWD/app/build/outputs/apk/debug/VoidLauncher-debug.apk"
 
 # Newer Android versions ask the user to approve a new ADB key. A CI emulator can't click Allow, so pre-authorize
