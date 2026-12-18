@@ -58,7 +58,17 @@ object Installer {
         Dadb.create(host, port, keys).use { adb ->
             onStage(Stage.INSTALLING)
             say("Installing...")
-            adb.install(apk)
+            try {
+                adb.install(apk)
+            } catch (t: Throwable) {
+                // Some TVs reject the streaming install: fall back to the classic "copy then pm install".
+                say("Direct install failed (${t.message}). Trying the classic method...")
+                val remote = "/data/local/tmp/voidlauncher.apk"
+                adb.push(apk, remote)
+                val r = adb.shell("pm install -r $remote")
+                adb.shell("rm $remote")
+                if (!r.allOutput.contains("Success")) throw RuntimeException("Install failed: " + r.allOutput.trim())
+            }
             say("Installed.")
             onStage(Stage.SETTING_HOME)
             try {
@@ -91,6 +101,8 @@ object Installer {
         val chain = generateSequence(t) { it.cause }.toList()
         val text = chain.joinToString(" ") { it.javaClass.simpleName + " " + (it.message ?: "") }
         return when {
+            text.contains("Failed to parse features") ->
+                "This TV runs an older Android version that the phone app can't talk to. Use the Windows app instead, or install VoidLauncher.apk manually (see the guide)."
             text.contains("INSTALL_FAILED") || text.contains("Install failed") ->
                 "The TV rejected the install (${t.message}). If an older copy is installed, uninstall it on the TV and try again."
             text.contains("HTTP 404") ->

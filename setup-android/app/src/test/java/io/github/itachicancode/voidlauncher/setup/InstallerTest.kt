@@ -15,11 +15,14 @@ class InstallerTest {
     private val host: String? = System.getenv("TV_ADB_HOST")
     private val port: Int = System.getenv("TV_ADB_PORT")?.toIntOrNull() ?: 5555
     private val apk: File? = System.getenv("TV_APK")?.let { File(it) }
+    private val api: Int? = System.getenv("TV_API")?.toIntOrNull()
+    private val keyDir: File? = System.getenv("TV_KEYDIR")?.let { File(it) }
 
-    @Test
+    @Test(timeout = 240_000)
     fun installsLauncherAndReportsHomeStateTruthfully() {
         assumeTrue("no TV or emulator configured", host != null && apk != null && apk.exists())
-        val keys = Installer.keyPair(Files.createTempDirectory("adbkeys").toFile())
+        assumeTrue("the phone app's ADB library cannot talk to Android 6 or older (use the Windows app)", api == null || api >= 24)
+        val keys = Installer.keyPair(keyDir ?: Files.createTempDirectory("adbkeys").toFile())
         val steps = mutableListOf<String>()
         val homeSet = Installer.install(host!!, port, keys, apk!!, say = { steps.add(it) })
         println("installer steps: $steps, homeSet=$homeSet")

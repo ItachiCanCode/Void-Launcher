@@ -7,9 +7,23 @@ API="${1:-x}"
 annotate() { local m="$2"; m="${m//'%'/'%25'}"; m="${m//$'\r'/'%0D'}"; m="${m//$'\n'/'%0A'}"; echo "::$1 title=API $API setup-app::$m"; }
 APK_ABS="$PWD/app/build/outputs/apk/debug/VoidLauncher-debug.apk"
 
+# Newer Android versions ask the user to approve a new ADB key. A CI emulator can't click Allow, so pre-authorize
+# a key through the emulator's root adb (works on userdebug images). Without root the test just times out.
+KEYDIR=$(mktemp -d)
+adb keygen "$KEYDIR/adbkey" > /dev/null 2>&1
+if adb -s emulator-5554 root > /dev/null 2>&1; then
+  adb wait-for-device; sleep 4
+  adb -s emulator-5554 shell "cat >> /data/misc/adb/adb_keys" < "$KEYDIR/adbkey.pub"
+  adb -s emulator-5554 unroot > /dev/null 2>&1
+  adb wait-for-device; sleep 4
+  annotate notice "pre-authorized the test ADB key through root"
+else
+  annotate warning "adb root not available on this image; the installer test may wait for an on-screen approval"
+fi
+
 installer_test() {  # port
-  (cd setup-android && TV_ADB_HOST=127.0.0.1 TV_ADB_PORT="$1" TV_APK="$APK_ABS" \
-    ./gradlew cleanTestDebugUnitTest testDebugUnitTest --no-daemon --console=plain 2>&1)
+  (cd setup-android && TV_ADB_HOST=127.0.0.1 TV_ADB_PORT="$1" TV_APK="$APK_ABS" TV_API="$API" TV_KEYDIR="$KEYDIR" \
+    timeout 420 ./gradlew cleanTestDebugUnitTest testDebugUnitTest --offline --no-daemon --console=plain 2>&1)
 }
 key_lines() { grep -E "FAILED|Exception|Error|Caused|at dadb|InstallerTest|installer steps|PASSED" | head -25; }
 

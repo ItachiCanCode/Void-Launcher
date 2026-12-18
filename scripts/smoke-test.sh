@@ -76,6 +76,27 @@ PY
   return 1
 }
 
+open_menu() {  # tries the Menu key, then a touch long-press on the first tile; reports which worked
+  key KEYCODE_MENU; sleep 1; dump
+  if has_text "App info"; then annotate notice "app menu opened with the Menu key"; return 0; fi
+  local xy
+  xy=$(python3 - "$OUT/ui.xml" << 'PY'
+import re, sys
+import xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).iter("node"):
+    if n.get("content-desc") and n.get("clickable") == "true":
+        x1, y1, x2, y2 = map(int, re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds")).groups())
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PY
+)
+  if [ -n "$xy" ]; then
+    adb shell input swipe $xy $xy 1200; sleep 2; dump
+    if has_text "App info"; then annotate notice "app menu opened with a touch long-press (the Menu key did nothing on this system)"; return 0; fi
+  fi
+  return 1
+}
+
 # 1) Install the way the setup apps do, and make it the home app
 INSTALL_OUT=$(adb install -r "$APK" 2>&1) || fail "install failed: $INSTALL_OUT"
 SETHOME=$(adb shell cmd package set-home-activity "$PKG/.MainActivity" 2>&1)
@@ -120,8 +141,8 @@ shot 2-after-navigation
 
 # 4) App menu -> pin to Favorites
 focus_tile || fail "no app tile could be focused with the D-pad"
-key KEYCODE_MENU
-sleep 1; shot 3-app-menu; dump
+open_menu || fail "app menu did not open with the Menu key or a long-press"
+shot 3-app-menu
 has_text "Pin to Favorites" || fail "app menu did not open (no 'Pin to Favorites')"
 has_text "App info"         || fail "app menu is missing 'App info'"
 has_text "Uninstall"        || fail "app menu is missing 'Uninstall'"
@@ -138,8 +159,7 @@ has_text "$HINT" && fail "favorite was not saved across a restart"
 
 # 6) Unpin
 focus_tile || fail "no favorite tile could be focused after the restart"
-key KEYCODE_MENU
-sleep 1; dump
+open_menu || fail "app menu did not open on the favorite"
 has_text "Remove from Favorites" || fail "menu on a favorite does not offer 'Remove from Favorites'"
 tap_text "Remove from Favorites"
 dump
@@ -155,6 +175,6 @@ if grep -q "Process: $PKG," "$OUT/api$API-logcat.txt"; then
   fail "launcher crash detected:
 $(grep -B1 -A30 "Process: $PKG," "$OUT/api$API-logcat.txt" | head -45)"
 fi
-adb shell "ps -A 2>/dev/null || ps" | grep -q "$PKG" || fail "launcher process not running at the end"
+echo "$(resumed)" | grep -q "$PKG" || fail "Back left the launcher. Foreground is: $(resumed)"
 annotate notice "PASS"
 echo "PASS: API $API"

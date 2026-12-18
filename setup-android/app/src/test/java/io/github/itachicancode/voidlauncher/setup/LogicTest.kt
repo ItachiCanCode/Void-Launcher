@@ -34,5 +34,6 @@ class LogicTest {
         assertTrue(Installer.explain(RuntimeException("Download failed: HTTP 404")).contains("no published"))
         assertTrue(Installer.explain(RuntimeException("Install failed: INSTALL_FAILED_VERSION_DOWNGRADE")).contains("rejected"))
         assertTrue(Installer.explain(IllegalStateException("boom")).contains("boom"))
+        assertTrue(Installer.explain(java.io.IOException("Failed to parse features from connection string")).contains("Windows app"))
     }
 }
