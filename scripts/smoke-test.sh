@@ -77,7 +77,7 @@ PY
   return 1
 }
 
-open_menu() {  # tries the Menu key, then a touch long-press on the first tile; reports which worked
+open_menu_once() {  # tries the Menu key, then a touch long-press on the first tile; reports which worked
   key KEYCODE_MENU; sleep 1; dump
   if has_text "App info"; then annotate notice "app menu opened with the Menu key"; return 0; fi
   local xy
@@ -95,6 +95,16 @@ PY
     adb shell input swipe $xy $xy 1200; sleep 2; dump
     if has_text "App info"; then annotate notice "app menu opened with a touch long-press (the Menu key did nothing on this system)"; return 0; fi
   fi
+  return 1
+}
+
+open_menu() {  # slow emulators occasionally need a second try
+  local n
+  for n in 1 2 3; do
+    open_menu_once && return 0
+    key KEYCODE_BACK; sleep 1
+    focus_tile > /dev/null || true
+  done
   return 1
 }
 

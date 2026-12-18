@@ -56,6 +56,10 @@ object Installer {
     ): Boolean {
         onStage(Stage.CONNECTING)
         Dadb.create(host, port, keys).use { adb ->
+            // Dadb connects lazily. Force the connection now, so "connecting" lasts until the TV has accepted us
+            // (that is when the TV shows "Allow USB debugging?").
+            adb.shell("echo connected")
+            say("Connected.")
             onStage(Stage.INSTALLING)
             say("Installing...")
             try {
@@ -106,6 +110,8 @@ object Installer {
         return when {
             text.contains("Failed to parse features") ->
                 "This TV runs an older Android version that the phone app can't talk to. Use the Windows app instead, or install VoidLauncher.apk manually (see the guide)."
+            text.contains("Broken pipe") ->
+                "The TV dropped the connection while installing. Older TVs may not work with the phone app: try the Windows app, or install VoidLauncher.apk manually (see the guide)."
             text.contains("INSTALL_FAILED") || text.contains("Install failed") ->
                 "The TV rejected the install (${t.message}). If an older copy is installed, uninstall it on the TV and try again."
             text.contains("HTTP 404") ->

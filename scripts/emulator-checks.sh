@@ -15,6 +15,8 @@ adb keygen "$KEYDIR/adbkey" > /dev/null 2>&1
 if adb -s emulator-5554 root > /dev/null 2>&1; then
   adb wait-for-device; sleep 4
   adb -s emulator-5554 shell "cat >> /data/misc/adb/adb_keys" < "$KEYDIR/adbkey.pub"
+  # adbd runs as the shell user after "unroot": the key file must be readable by it
+  adb -s emulator-5554 shell "chown system:shell /data/misc/adb/adb_keys; chmod 640 /data/misc/adb/adb_keys; restorecon /data/misc/adb/adb_keys" > /dev/null 2>&1
   adb -s emulator-5554 unroot > /dev/null 2>&1
   adb wait-for-device; sleep 4
   annotate notice "pre-authorized the test ADB key through root"
@@ -26,7 +28,7 @@ installer_test() {  # port
   (cd setup-android && TV_ADB_HOST=127.0.0.1 TV_ADB_PORT="$1" TV_APK="$APK_ABS" TV_API="$API" TV_KEYDIR="$KEYDIR" \
     timeout 420 ./gradlew cleanTestDebugUnitTest testDebugUnitTest --offline --no-daemon --console=plain 2>&1)
 }
-key_lines() { grep -E "FAILED|Exception|Error|Caused|at dadb|InstallerTest|installer steps|PASSED" | head -25; }
+key_lines() { grep -E "STEP|FAILED|Exception|Error|Caused|at dadb|InstallerTest|installer steps|PASSED" | head -30; }
 
 FAILED=0
 if LOG=$(installer_test 5555); then

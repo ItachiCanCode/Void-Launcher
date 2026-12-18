@@ -24,7 +24,8 @@ class InstallerTest {
         assumeTrue("the phone app's ADB library cannot talk to Android 6 or older (use the Windows app)", api == null || api >= 24)
         val keys = Installer.keyPair(keyDir ?: Files.createTempDirectory("adbkeys").toFile())
         val steps = mutableListOf<String>()
-        val homeSet = Installer.install(host!!, port, keys, apk!!, say = { steps.add(it) })
+        println("STEP: connecting to $host:$port")
+        val homeSet = Installer.install(host!!, port, keys, apk!!, say = { steps.add(it); println("STEP: $it") })
         println("installer steps: $steps, homeSet=$homeSet")
 
         Dadb.create(host, port, keys).use { adb ->
