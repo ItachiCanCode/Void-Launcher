@@ -16,7 +16,7 @@ Release asset names are part of the contract: the setup apps download `releases/
 
 ## Toolchain (match CI)
 
-Android Gradle Plugin 8.5.2, Kotlin 1.9.24, Gradle 8.7 (wrapper checked in: use `./gradlew`), JDK 17, compileSdk/targetSdk 34. Launcher minSdk **21**, phone setup app minSdk **24** (dadb cannot talk to adbd older than Android 7).
+Android Gradle Plugin 8.5.2, Kotlin 1.9.24, Gradle 8.7 (wrapper checked in: use `./gradlew`), JDK 17, compileSdk/targetSdk 34. Launcher minSdk **21**, phone setup app minSdk **24**; the phone app's integration test is only run against TVs on Android 9+ (dadb failed on Android 6 and 8 emulators).
 
 ## Build and test
 
@@ -63,5 +63,5 @@ CI (`.github/workflows/`):
 
 - `cmd package set-home-activity` reports Success but the Home button still opens the stock launcher on Android TV emulators (API 26, 28, 30, 34).
 - Disabling the stock launcher (`pm disable-user --user 0 <pkg>`) makes Home open Void Launcher; `pm enable <pkg>` restores it. Verified on emulators API 26 and 28.
-- dadb 1.2.10 cannot connect to Android 6 and older (`Failed to parse features`); the Windows app (real adb) can.
+- dadb 1.2.10 cannot connect to Android 6 (`Failed to parse features`) and its install/push failed on an Android 8 emulator (`Broken pipe`); it works on Android 9. The Windows app uses real adb.
 - Android TV 11+ images ask to approve a new ADB key; CI pre-authorizes one through `adb root`.

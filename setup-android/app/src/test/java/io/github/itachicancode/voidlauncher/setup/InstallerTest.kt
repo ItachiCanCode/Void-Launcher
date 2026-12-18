@@ -21,7 +21,7 @@ class InstallerTest {
     @Test(timeout = 240_000)
     fun installsLauncherAndReportsHomeStateTruthfully() {
         assumeTrue("no TV or emulator configured", host != null && apk != null && apk.exists())
-        assumeTrue("the phone app's ADB library cannot talk to Android 6 or older (use the Windows app)", api == null || api >= 24)
+        assumeTrue("the phone app is only verified against TVs on Android 9 or newer (older TVs: use the Windows app)", api == null || api >= 28)
         val keys = Installer.keyPair(keyDir ?: Files.createTempDirectory("adbkeys").toFile())
         val steps = mutableListOf<String>()
         println("STEP: connecting to $host:$port")

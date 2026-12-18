@@ -25,7 +25,7 @@ You need a way to send the app to the TV. The easy way is one of the **setup app
 
 | | Setup app | Works with |
 |---|---|---|
-| Phone | `VoidLauncherSetup-Android.apk` | Android phone or tablet, TV on Android 7 or newer |
+| Phone | `VoidLauncherSetup-Android.apk` | Android phone or tablet (Android 7+), TV on Android 9 or newer. For older TVs use the Windows app |
 | Windows PC | `VoidLauncherSetup.exe` | Windows 10 or 11 (64-bit), any Android TV |
 | Manual | `VoidLauncher.apk` | Any TV, using adb or a USB stick |
 
@@ -98,7 +98,8 @@ Things to know:
 - **Launcher:** written for Android 5.0 (API 21) up to Android 14, at 720p, 1080p and 4K. The build fails if the code uses anything newer than Android 5.0 without a guard.
 - **Tested automatically:** every change runs the launcher on TV emulators (see the **TV Compatibility** badge and workflow). The test installs it the way the setup apps do, opens it, reads what is on screen, presses remote keys, opens the app menu, pins an app, restarts the launcher to check the pin was saved, unpins it, checks that Back does not leave, and looks for crashes.
 - **Not tested:** physical TVs. Please tell us what works and what doesn't: open an [issue](https://github.com/ItachiCanCode/Void-Launcher/issues) with your TV model and Android version.
-- **Phone setup app:** needs a phone with Android 7+ and a TV on Android 7+. For older TVs use the Windows app.
+- **Phone setup app:** needs a phone with Android 7+. Its install code is verified against TV emulators on Android 9 and newer; on an Android 8 emulator its ADB library failed, so for TVs older than Android 9 use the Windows app or install manually.
+- **Windows setup app:** it builds in CI and runs the same adb commands the emulator test uses, but nobody has run the finished app end to end on a PC yet. If something is off, please open an issue.
 
 ## Troubleshooting
 
