@@ -14,8 +14,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/wrapper-validation@v4
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/wrapper-validation@v6
+      - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew assembleDebug --no-daemon
       # The asset name must stay VoidLauncher.apk: the setup apps download releases/latest/download/VoidLauncher.apk
       - run: cp app/build/outputs/apk/debug/VoidLauncher-debug.apk VoidLauncher.apk
@@ -32,8 +32,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/wrapper-validation@v4
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/wrapper-validation@v6
+      - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew assembleDebug --no-daemon
         working-directory: setup-android
       - run: cp setup-android/app/build/outputs/apk/debug/VoidLauncherSetup-debug.apk VoidLauncherSetup-Android.apk
