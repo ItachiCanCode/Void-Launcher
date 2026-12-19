@@ -22,7 +22,7 @@ android {
     packaging { resources { excludes += setOf("META-INF/*.kotlin_module", "META-INF/INDEX.LIST", "META-INF/io.netty.versions.properties") } }
 }
 dependencies {
-    implementation("dev.mobile:dadb:1.2.10")
+    implementation("dev.mobile:dadb:2.0.0")
     testImplementation("junit:junit:4.13.2")
 }
 
