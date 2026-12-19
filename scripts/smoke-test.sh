@@ -163,30 +163,40 @@ dump
 has_text "$HINT" && fail "pinning had no effect: empty-favorites hint is still shown"
 shot 4-pinned
 
-# 5) Favorite survives a restart
-adb shell am force-stop "$PKG"
-adb shell am start -n "$PKG/.MainActivity" > /dev/null 2>&1
-sleep 8; dump
-has_text "$HINT" && fail "favorite was not saved across a restart"
+# 5) Back must not leave the launcher
+key KEYCODE_BACK; key KEYCODE_BACK
+sleep 2; shot 5-after-back
+echo "$(resumed)" | grep -q "$PKG" || fail "Back left the launcher. Foreground is: $(resumed)"
 
-# 6) Unpin
-focus_tile || fail "no favorite tile could be focused after the restart"
+# 6) Unpin (menu on the favorite)
+dump
+focus_tile || fail "no favorite tile could be focused"
 open_menu || fail "app menu did not open on the favorite"
 has_text "Remove from Favorites" || fail "menu on a favorite does not offer 'Remove from Favorites'"
 tap_text "Remove from Favorites"
 dump
 has_text "$HINT" || fail "unpinning did not restore the empty-favorites hint"
-annotate notice "pin, persist and unpin all work"
 
-# 7) Back must not leave the launcher
-key KEYCODE_BACK; key KEYCODE_BACK
-sleep 2; shot 5-after-back
+# 7) Pin again, then check the favorite survives a restart of the launcher.
+# (This is last on purpose: some emulator images stop delivering input to an app that was just force-stopped.)
+focus_tile || fail "no app tile could be focused to pin again"
+open_menu || fail "app menu did not open to pin again"
+tap_text "Pin to Favorites"
+dump
+has_text "$HINT" && fail "pinning again had no effect"
+PREFS=$(adb shell run-as "$PKG" cat shared_prefs/launcher.xml 2>/dev/null)
+echo "$PREFS" | grep -q "favs" || annotate warning "could not read the saved favorites file (run-as): $PREFS"
+adb shell am force-stop "$PKG"
+adb shell am start -n "$PKG/.MainActivity" > /dev/null 2>&1
+sleep 8; dump
+has_text "$HINT" && fail "favorite was not saved across a restart"
+annotate notice "pin, unpin, Back and persistence across a restart all work"
 adb logcat -d > "$OUT/api$API-logcat.txt"
 
 if grep -q "Process: $PKG," "$OUT/api$API-logcat.txt"; then
   fail "launcher crash detected:
 $(grep -B1 -A30 "Process: $PKG," "$OUT/api$API-logcat.txt" | head -45)"
 fi
-echo "$(resumed)" | grep -q "$PKG" || fail "Back left the launcher. Foreground is: $(resumed)"
+echo "$(resumed)" | grep -q "$PKG" || fail "launcher is not in the foreground at the end. Foreground is: $(resumed)"
 annotate notice "PASS"
 echo "PASS: API $API"
