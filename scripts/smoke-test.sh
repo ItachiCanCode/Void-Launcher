@@ -95,6 +95,7 @@ PY
     adb shell input swipe $xy $xy 1200; sleep 3; dump
     if has_text "App info"; then annotate notice "app menu opened with a touch long-press (the Menu key did nothing on this system)"; return 0; fi
   fi
+  annotate warning "menu not visible to uiautomator. Focused window: $(adb shell dumpsys window windows 2>/dev/null | grep -E 'mCurrentFocus' | head -1). Launcher log: $(adb logcat -d 2>/dev/null | grep VoidLauncher | tail -3 | tr '\n' ' ')"
   return 1
 }
 
