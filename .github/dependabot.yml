@@ -1,28 +1,46 @@
 version: 2
+# Only low-risk updates are proposed automatically. Major upgrades (and the Android Gradle Plugin / Kotlin / Gradle
+# minor upgrades, which must match each other) are done on purpose, with the emulator tests, not by a bot.
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: gradle
     directory: /
     schedule:
       interval: monthly
     ignore:
-      - dependency-name: "com.android.application"
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "com.android.application"
+        update-types: ["version-update:semver-minor"]
       - dependency-name: "org.jetbrains.kotlin.android"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "gradle-wrapper"
+        update-types: ["version-update:semver-minor"]
   - package-ecosystem: gradle
     directory: /setup-android
     schedule:
       interval: monthly
     ignore:
-      - dependency-name: "com.android.application"
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "com.android.application"
+        update-types: ["version-update:semver-minor"]
       - dependency-name: "org.jetbrains.kotlin.android"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "gradle-wrapper"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "dev.mobile:dadb"
+        update-types: ["version-update:semver-minor"]
   - package-ecosystem: nuget
     directory: /setup-windows
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

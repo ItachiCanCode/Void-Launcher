@@ -16,7 +16,7 @@ Release asset names are part of the contract: the setup apps download `releases/
 
 ## Toolchain (match CI)
 
-Android Gradle Plugin 8.5.2, Kotlin 1.9.24, Gradle 8.7 (wrapper checked in: use `./gradlew`), JDK 17, compileSdk/targetSdk 34. Launcher minSdk **21**, phone setup app minSdk **24**; the phone app's integration test is only run against TVs on Android 9+ (dadb failed on Android 6 and 8 emulators).
+Android Gradle Plugin 8.5.2, Kotlin 1.9.25, Gradle 8.7 (wrapper checked in: use `./gradlew`), JDK 17, compileSdk/targetSdk 34. Launcher minSdk **21**, phone setup app minSdk **24**; the phone app's integration test is only run against TVs on Android 9+ (dadb failed on Android 6 and 8 emulators).
 
 ## Build and test
 
@@ -30,7 +30,7 @@ Outputs are named after the product: `VoidLauncher-debug.apk`, `VoidLauncherSetu
 
 CI (`.github/workflows/`):
 - `build.yml` builds the launcher and runs lint. `build-setup.yml` builds both setup apps and runs the phone app's unit tests.
-- `compat.yml` (**TV Compatibility**) boots TV emulators (matrix of API levels) and runs `scripts/emulator-checks.sh`: the phone app's installer against the emulator, then `scripts/smoke-test.sh`, which installs the launcher, reads the real screen with uiautomator, opens the app menu, pins, restarts, unpins, checks Back and crashes, and experiments with the Home button. Results are published as GitHub annotations (a failure message includes what was on screen).
+- `compat.yml` (**TV Compatibility**) boots TV emulators and runs `scripts/emulator-checks.sh`: suite `smoke` (API 23, 26, 30, 34) is `scripts/smoke-test.sh`, which installs the launcher, reads the real screen with uiautomator, opens the app menu, pins, unpins, checks Back, pins again and checks the favorite survives a restart, and experiments with the Home button; suite `installer` (API 28 only) runs the phone app's install code against the emulator. Results are published as GitHub annotations (a failure message includes what was on screen).
 - `release.yml` runs on `v*` tags: builds all three apps, writes `SHA256SUMS.txt`, publishes the release. `scripts/ci-gradle.sh` republishes Gradle errors as annotations.
 - Nothing in this sandbox-style environment can build Android: **CI is the compiler.** Read failures from check-run annotations.
 

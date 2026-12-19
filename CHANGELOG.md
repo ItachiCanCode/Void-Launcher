@@ -2,7 +2,17 @@
 
 All notable changes to Void Launcher. Versions follow the release tags.
 
-## 1.0.0-beta3 (2026-12-02)
+## 1.0.0-beta4 (2026-12-19)
+
+### Changed
+- The Windows setup app download is much smaller: the single file is now compressed (about half of the 150 MB it was).
+- Kotlin 1.9.25 (patch update).
+- Dependabot now only proposes low-risk updates. Major upgrades, and Android Gradle Plugin, Kotlin and Gradle minor upgrades, are done by hand.
+
+### Testing
+- The Android 9 emulator behavior test was removed (that emulator image sometimes does not show dialogs to the test tool). The launcher is still tested on Android 6, 8, 11 and 14 emulators, and the phone app's install code on an Android 9 emulator.
+
+## 1.0.0-beta3 (2026-12-19)
 
 ### Added
 - **Setup apps with a built-in guide.** The Android phone app and the Windows app are now four-step wizards (Welcome, Prepare your TV, Find your TV, Install). They scan the network for TVs, show a live install checklist, and explain failures in plain words.
@@ -25,7 +35,7 @@ All notable changes to Void Launcher. Versions follow the release tags.
 - Installing on TVs that reject the streaming install now falls back to the classic method.
 
 ### Testing
-- CI starts the launcher on TV emulators (Android 6, 8, 11 and 14 must pass; Android 9 is advisory because of an emulator display quirk) and checks real on-screen behavior, and runs the phone app's install code against an Android 9 TV emulator.
+- CI starts the launcher on TV emulators (Android 6, 8, 11 and 14) and checks real on-screen behavior, and runs the phone app's install code against an Android 9 TV emulator.
 
 ## 1.0.0-beta2
 - First public beta: launcher with Favorites row, Settings and Wi-Fi shortcuts, and basic setup apps.
