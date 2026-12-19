@@ -68,7 +68,7 @@ When you have no favorites yet, the top row tells you how to add one.
 
 **By default, Android TV keeps its own home screen on the Home button.** The setup apps ask Android to switch, but most TVs ignore the request, so after installing you open Void Launcher from the TV's apps list.
 
-If you want the **Home button** to open Void Launcher, the usual approach is to switch off the TV's stock launcher. It is reversible, and it is the only way I know of that works without root. In our emulator tests (Android 8 and 9 TV images) disabling the stock launcher made Home open Void Launcher, and enabling it again restored the original. I have not been able to test it on physical TVs, so treat it as "works on the emulator, reported by others to work on many TVs".
+If you want the **Home button** to open Void Launcher, the usual approach is to switch off the TV's stock launcher. It is reversible, and it is the only way I know of that works without root. In our emulator tests (Android 8, 9, 11 and 14 TV images) disabling the stock launcher made Home open Void Launcher, and enabling it again restored the original. I have not been able to test it on physical TVs, so treat it as "works on the emulator, reported by others to work on many TVs".
 
 1. Install Void Launcher first and make sure it opens from the apps list.
 2. With adb connected (see Manual install), find the stock launcher's name:
@@ -96,8 +96,8 @@ Things to know:
 ## Compatibility
 
 - **Launcher:** written for Android 5.0 (API 21) up to Android 14, at 720p, 1080p and 4K. The build fails if the code uses anything newer than Android 5.0 without a guard.
-- **Tested automatically:** every change runs the launcher on TV emulators (see the **TV Compatibility** badge and workflow). The test installs it the way the setup apps do, opens it, reads what is on screen, presses remote keys, opens the app menu, pins an app, restarts the launcher to check the pin was saved, unpins it, checks that Back does not leave, and looks for crashes.
-- **Not tested:** physical TVs. Please tell us what works and what doesn't: open an [issue](https://github.com/ItachiCanCode/Void-Launcher/issues) with your TV model and Android version.
+- **Tested automatically:** every change runs the launcher on TV emulators (see the **TV Compatibility** badge and workflow). On Android 6, 8, 11 and 14 the test installs the launcher the way the setup apps do, opens it, reads what is on screen, presses remote keys, opens the app menu, pins an app, unpins it, checks that Back does not leave, pins again and checks the favorite survives a restart, and looks for crashes. All of that must pass. On the Android 9 emulator the same test runs as advisory only: that emulator image sometimes does not show the menu dialog to the test tool, although the launcher's own log shows the dialog was opened. The phone setup app's install code is tested on that Android 9 emulator.
+- **Not tested:** Android 5 and 7 (the Android 5 emulator cannot start in CI), and physical TVs. Please tell us what works and what doesn't: open an [issue](https://github.com/ItachiCanCode/Void-Launcher/issues) with your TV model and Android version.
 - **Phone setup app:** needs a phone with Android 7+. Its install code is verified against TV emulators on Android 9 and newer; on an Android 8 emulator its ADB library failed, so for TVs older than Android 9 use the Windows app or install manually.
 - **Windows setup app:** it builds in CI and runs the same adb commands the emulator test uses, but nobody has run the finished app end to end on a PC yet. If something is off, please open an issue.
 

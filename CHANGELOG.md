@@ -25,7 +25,7 @@ All notable changes to Void Launcher. Versions follow the release tags.
 - Installing on TVs that reject the streaming install now falls back to the classic method.
 
 ### Testing
-- CI starts the launcher on TV emulators and checks real on-screen behavior, and runs the phone app's install code against an emulator.
+- CI starts the launcher on TV emulators (Android 6, 8, 11 and 14 must pass; Android 9 is advisory because of an emulator display quirk) and checks real on-screen behavior, and runs the phone app's install code against an Android 9 TV emulator.
 
 ## 1.0.0-beta2
 - First public beta: launcher with Favorites row, Settings and Wi-Fi shortcuts, and basic setup apps.
