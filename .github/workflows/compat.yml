@@ -21,9 +21,14 @@ jobs:
           java-version: 17
       - uses: gradle/actions/wrapper-validation@v4
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew assembleDebug --no-daemon
+      - name: Build the launcher (retries once or twice on network hiccups)
+        run: |
+          for i in 1 2 3; do bash scripts/ci-gradle.sh ./gradlew assembleDebug --no-daemon && exit 0; echo "attempt $i failed"; sleep 15; done
+          exit 1
       - name: Warm up the setup-app build (so the emulator step can run offline)
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: |
+          for i in 1 2 3; do bash ../scripts/ci-gradle.sh ./gradlew testDebugUnitTest --no-daemon && exit 0; echo "attempt $i failed"; sleep 15; done
+          exit 1
         working-directory: setup-android
       - name: Enable KVM
         run: |
