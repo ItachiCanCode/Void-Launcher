@@ -24,7 +24,7 @@ jobs:
           - { api: 28, suite: installer }
           - { api: 28, suite: smoke, flaky: true }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
