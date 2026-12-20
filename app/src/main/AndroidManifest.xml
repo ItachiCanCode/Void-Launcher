@@ -13,8 +13,9 @@
         <intent><action android:name="android.settings.SETTINGS" /></intent>
     </queries>
 
-    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <application
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:label="Void Launcher"
         android:banner="@drawable/banner"
         android:icon="@drawable/ic_launcher"

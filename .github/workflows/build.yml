@@ -14,10 +14,10 @@ jobs:
           java-version: 17
       - uses: gradle/actions/wrapper-validation@v4
       - uses: gradle/actions/setup-gradle@v4
-      - run: bash scripts/ci-gradle.sh ./gradlew assembleDebug --no-daemon
-      # Fails if code uses an API newer than minSdk without a guard
+      - run: bash scripts/ci-gradle.sh ./gradlew testDebugUnitTest assembleDebug assembleRelease --no-daemon
+      # Android lint: fails on real problems and on any API newer than Android 5.0 without a guard
       - run: bash scripts/ci-gradle.sh ./gradlew lintDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: VoidLauncher-debug-apk
-          path: app/build/outputs/apk/debug/VoidLauncher-debug.apk
+          name: VoidLauncher-apk
+          path: app/build/outputs/apk/release/VoidLauncher-release.apk

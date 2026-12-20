@@ -9,7 +9,7 @@ API="${1:-x}"
 SUITE="${2:-smoke}"
 annotate() { local m="$2"; m="${m//'%'/'%25'}"; m="${m//$'\r'/'%0D'}"; m="${m//$'\n'/'%0A'}"; echo "::$1 title=API $API $SUITE::$m"; }
 trap 'rc=$?; [ $rc -ne 0 ] && echo "::error title=API $API script::exited with code $rc at line $LINENO, last command: $BASH_COMMAND"' EXIT
-APK_ABS="$PWD/app/build/outputs/apk/debug/VoidLauncher-debug.apk"
+APK_ABS="$PWD/app/build/outputs/apk/release/VoidLauncher-release.apk"
 
 if [ "$SUITE" = "installer" ]; then
   if LOG=$(cd setup-android && TV_ADB_HOST=127.0.0.1 TV_ADB_PORT=5555 TV_APK="$APK_ABS" TV_API="$API" \

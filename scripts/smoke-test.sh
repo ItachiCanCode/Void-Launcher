@@ -6,7 +6,7 @@
 set -u
 API="${1:-x}"
 PKG=io.github.itachicancode.voidlauncher
-APK=app/build/outputs/apk/debug/VoidLauncher-debug.apk
+APK=app/build/outputs/apk/release/VoidLauncher-release.apk
 OUT=smoke-out
 HINT="Long-press any app to pin it here"
 mkdir -p "$OUT"
@@ -157,7 +157,7 @@ open_menu || fail "app menu did not open with the Menu key or a long-press"
 shot 3-app-menu
 has_text "Pin to Favorites" || fail "app menu did not open (no 'Pin to Favorites')"
 has_text "App info"         || fail "app menu is missing 'App info'"
-has_text "Uninstall"        || fail "app menu is missing 'Uninstall'"
+has_text "Hide from Home"   || fail "app menu is missing 'Hide from Home'"
 tap_text "Pin to Favorites"
 dump
 has_text "$HINT" && fail "pinning had no effect: empty-favorites hint is still shown"
@@ -177,6 +177,31 @@ tap_text "Remove from Favorites"
 dump
 has_text "$HINT" || fail "unpinning did not restore the empty-favorites hint"
 
+# 6b) Hide an app, then bring it back from the Hidden button in the header
+focus_tile || fail "no app tile could be focused to hide"
+HIDE_LABEL=$(python3 - "$OUT/ui.xml" << 'PY'
+import sys
+import xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).iter("node"):
+    if n.get("focused") == "true" and n.get("content-desc"):
+        print(n.get("content-desc")); break
+PY
+)
+[ -n "$HIDE_LABEL" ] || fail "could not tell which app is focused"
+open_menu || fail "app menu did not open to hide an app"
+tap_text "Hide from Home"
+dump
+grep -qF "content-desc=\"$HIDE_LABEL\"" "$OUT/ui.xml" && fail "'$HIDE_LABEL' is still on the home screen after hiding it"
+has_text "Hidden (1)" || fail "the 'Hidden (1)' button did not appear after hiding an app"
+tap_text "Hidden (1)"
+dump
+has_text "Show all" || fail "the hidden apps list did not open"
+tap_text "Show all"
+dump
+grep -qF "content-desc=\"$HIDE_LABEL\"" "$OUT/ui.xml" || fail "'$HIDE_LABEL' did not come back after Show all"
+has_text "Hidden (1)" && fail "the Hidden button is still shown after showing all apps"
+annotate notice "hide and show again work ($HIDE_LABEL)"
+
 # 7) Pin again, then check the favorite survives a restart of the launcher.
 # (Last on purpose: some emulator images stop delivering input to an app that was just force-stopped.)
 focus_tile || fail "no app tile could be focused to pin again"
@@ -185,7 +210,7 @@ if open_menu; then
   dump
   has_text "$HINT" && fail "pinning again had no effect"
   PREFS=$(adb shell run-as "$PKG" cat shared_prefs/launcher.xml 2>/dev/null)
-  echo "$PREFS" | grep -q "favs" || annotate warning "could not read the saved favorites file (run-as): $PREFS"
+  [ -z "$PREFS" ] || echo "$PREFS" | grep -q "fav_order" || fail "favorites were not written to storage: $PREFS"
   adb shell am force-stop "$PKG"
   adb shell am start -n "$PKG/.MainActivity" > /dev/null 2>&1
   sleep 8; dump

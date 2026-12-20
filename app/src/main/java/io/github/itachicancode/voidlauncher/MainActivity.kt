@@ -35,7 +35,8 @@ class MainActivity : Activity() {
     data class AppEntry(val label: String, val pkg: String, val info: ResolveInfo)
 
     private lateinit var content: LinearLayout
-    private val apps = mutableListOf<AppEntry>()
+    private val apps = mutableListOf<AppEntry>()        // apps shown on the home screen
+    private val hiddenApps = mutableListOf<AppEntry>()  // apps the user hid
     private val prefs by lazy { getSharedPreferences("launcher", MODE_PRIVATE) }
     private var dp = 1f
     private var firstTile: View? = null
@@ -133,15 +134,32 @@ class MainActivity : Activity() {
     private fun loadApps() {
         val pm = packageManager
         fun query(cat: String) = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(cat), 0)
-        apps.clear()
-        apps += (query(Intent.CATEGORY_LEANBACK_LAUNCHER) + query(Intent.CATEGORY_LAUNCHER))
+        val all = (query(Intent.CATEGORY_LEANBACK_LAUNCHER) + query(Intent.CATEGORY_LAUNCHER))
             .filter { it.activityInfo.packageName != packageName }
             .distinctBy { it.activityInfo.packageName }
             .map { AppEntry(it.loadLabel(pm).toString(), it.activityInfo.packageName, it) }
             .sortedBy { it.label.lowercase() }
+        val hidden = hiddenSet()
+        apps.clear(); apps += all.filter { it.pkg !in hidden }
+        hiddenApps.clear(); hiddenApps += all.filter { it.pkg in hidden }
     }
 
-    private fun favs(): Set<String> = prefs.getStringSet("favs", emptySet()) ?: emptySet()
+    private fun hiddenSet(): Set<String> = prefs.getStringSet("hidden", emptySet()) ?: emptySet()
+
+    private fun saveHidden(set: Set<String>) { prefs.edit().putStringSet("hidden", set).apply() }
+
+    /** Favorites in the user's order. Older versions saved an unordered set: migrate it once. */
+    private fun favList(): List<String> {
+        prefs.getString("fav_order", null)?.let { return Order.parse(it) }
+        val legacy = prefs.getStringSet("favs", null) ?: return emptyList()
+        val migrated = Order.migrate(legacy, (apps + hiddenApps).associate { it.pkg to it.label })
+        saveFavs(migrated)
+        return migrated
+    }
+
+    private fun saveFavs(list: List<String>) {
+        prefs.edit().putString("fav_order", Order.serialize(list)).remove("favs").apply()
+    }
 
     /** Focusable glass pill in the header that opens a system settings screen. */
     private fun headerButton(label: String, action: String): View? {
@@ -172,6 +190,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, -2, 1f))
         headerButton("Wi-Fi", android.provider.Settings.ACTION_WIFI_SETTINGS)?.let { header.addView(it) }
         headerButton("Settings", android.provider.Settings.ACTION_SETTINGS)?.let { header.addView(it) }
+        if (hiddenApps.isNotEmpty()) header.addView(glassPill("Hidden (${hiddenApps.size})") { showHiddenDialog() })
         header.addView(TextClock(this).apply {
             format12Hour = "EEE, MMM d"; format24Hour = "EEE, MMM d"
             textSize = 20f; setTextColor(Color.WHITE)
@@ -187,8 +206,7 @@ class MainActivity : Activity() {
         })
         content.addView(header)
 
-        val favSet = favs()
-        val favApps = apps.filter { it.pkg in favSet }
+        val favApps = favList().mapNotNull { p -> apps.firstOrNull { it.pkg == p } }
         if (favApps.isNotEmpty()) section("Favorites", favApps, 300, 169)
         else content.addView(TextView(this).apply {
             text = "Long-press any app to pin it here"
@@ -222,18 +240,28 @@ class MainActivity : Activity() {
     /** Long-press menu: pin/unpin, app info, uninstall. */
     private fun showMenu(e: AppEntry) {
         Log.d("VoidLauncher", "showMenu for ${e.pkg}")
-        val pinned = e.pkg in favs()
-        val items = arrayOf(if (pinned) "Remove from Favorites" else "Pin to Favorites", "App info", "Uninstall")
+        val favs = favList()
+        val pinned = e.pkg in favs
+        val labels = ArrayList<String>()
+        val actions = ArrayList<() -> Unit>()
+        labels += if (pinned) "Remove from Favorites" else "Pin to Favorites"
+        actions += { toggleFavorite(e.pkg) }
+        if (pinned) {
+            val i = favs.indexOf(e.pkg)
+            if (i > 0) { labels += "Move left"; actions += { moveFavorite(e.pkg, -1) } }
+            if (i < favs.size - 1) { labels += "Move right"; actions += { moveFavorite(e.pkg, 1) } }
+        }
+        labels += "Hide from Home"
+        actions += { hideApp(e) }
+        labels += "App info"
+        actions += {
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + e.pkg)))
+        }
         android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(e.label)
-            .setItems(items) { _, which ->
+            .setItems(labels.toTypedArray()) { _, which ->
                 try {
-                    when (which) {
-                        0 -> toggleFavorite(e.pkg)
-                        1 -> startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.parse("package:" + e.pkg)))
-                        2 -> startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + e.pkg)))
-                    }
+                    actions[which]()
                 } catch (_: Throwable) {
                     Toast.makeText(this, "Not available on this device", Toast.LENGTH_SHORT).show()
                 }
@@ -242,14 +270,54 @@ class MainActivity : Activity() {
     }
 
     private fun toggleFavorite(pkg: String) {
-        val set = favs().toMutableSet()
-        val pinned = set.add(pkg)
-        if (!pinned) set.remove(pkg)
-        prefs.edit().putStringSet("favs", set).apply()
-        Toast.makeText(this, if (pinned) "Pinned to Favorites" else "Removed from Favorites",
-            Toast.LENGTH_SHORT).show()
+        val favs = favList()
+        val pinned = pkg !in favs
+        saveFavs(if (pinned) Order.add(favs, pkg) else Order.remove(favs, pkg))
+        Toast.makeText(this, if (pinned) "Pinned to Favorites" else "Removed from Favorites", Toast.LENGTH_SHORT).show()
         pendingFocusPkg = pkg
         render()
+    }
+
+    private fun moveFavorite(pkg: String, direction: Int) {
+        val favs = favList()
+        saveFavs(if (direction < 0) Order.moveLeft(favs, pkg) else Order.moveRight(favs, pkg))
+        pendingFocusPkg = pkg
+        render()
+    }
+
+    private fun hideApp(e: AppEntry) {
+        saveHidden(hiddenSet() + e.pkg)
+        saveFavs(Order.remove(favList(), e.pkg))
+        Toast.makeText(this, "${e.label} hidden. Use Hidden at the top to bring it back.", Toast.LENGTH_LONG).show()
+        loadApps()
+        render()
+    }
+
+    private fun showHiddenDialog() {
+        val names = hiddenApps.map { it.label } + "Show all"
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Hidden apps")
+            .setItems(names.toTypedArray()) { _, which ->
+                val remaining = if (which == hiddenApps.size) emptySet() else hiddenSet() - hiddenApps[which].pkg
+                saveHidden(remaining)
+                loadApps()
+                render()
+            }
+            .show()
+    }
+
+    /** Focusable glass pill for the header. */
+    private fun glassPill(label: String, onClick: () -> Unit): View {
+        val glass = GlassDrawable(24 * dp, 1.5f * dp, true)
+        return TextView(this).apply {
+            text = label; textSize = 20f; setTextColor(Color.WHITE)
+            background = glass
+            isFocusable = true; isClickable = true
+            setPadding((22 * dp).toInt(), (8 * dp).toInt(), (22 * dp).toInt(), (8 * dp).toInt())
+            setOnFocusChangeListener { _, f -> glass.intensity = if (f) 1f else 0f }
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (16 * dp).toInt() }
+        }
     }
 
     private fun sectionTitle(title: String) = TextView(this).apply {
