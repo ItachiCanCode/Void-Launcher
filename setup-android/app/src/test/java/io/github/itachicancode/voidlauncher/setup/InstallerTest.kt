@@ -36,6 +36,26 @@ class InstallerTest {
             val top = adb.shell("dumpsys activity activities").allOutput
             val ours = top.lineSequence().any { it.contains("ResumedActivity", ignoreCase = true) && it.contains(Installer.LAUNCHER_PACKAGE) }
             assertTrue("installer said homeSet=$homeSet but the foreground check says $ours", homeSet == ours)
+
+            // The Home button tool: take over Home, check it really worked, then undo it and check that too.
+            val change = Installer.makeHomeButton(host, port, keys)
+            println("STEP: makeHomeButton -> ${change.ok} / ${change.message}")
+            assertTrue("makeHomeButton failed: ${change.message}", change.ok)
+            adb.shell("input keyevent KEYCODE_HOME")
+            Thread.sleep(3000)
+            val afterTakeover = adb.shell("dumpsys activity activities").allOutput
+            assertTrue("Home does not open Void Launcher after makeHomeButton",
+                Installer.parseResumedPackage(afterTakeover) == Installer.LAUNCHER_PACKAGE)
+            val stock = change.stockPackage
+            if (stock != null) {
+                val undo = Installer.restoreHome(host, port, keys, stock)
+                println("STEP: restoreHome -> ${undo.ok} / ${undo.message}")
+                assertTrue("restoreHome failed: ${undo.message}", undo.ok)
+                Thread.sleep(3000)
+                val afterRestore = Installer.parseResumedPackage(adb.shell("dumpsys activity activities").allOutput)
+                assertTrue("Home still opens Void Launcher after restoreHome (foreground: $afterRestore)",
+                    afterRestore != Installer.LAUNCHER_PACKAGE)
+            }
         }
     }
 }

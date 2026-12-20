@@ -14,12 +14,12 @@ jobs:
           java-version: 17
       - uses: gradle/actions/wrapper-validation@v4
       - uses: gradle/actions/setup-gradle@v4
-      - run: bash ../scripts/ci-gradle.sh ./gradlew testDebugUnitTest assembleDebug --no-daemon
+      - run: bash ../scripts/ci-gradle.sh ./gradlew testDebugUnitTest assembleDebug assembleRelease lintDebug --no-daemon
         working-directory: setup-android
       - uses: actions/upload-artifact@v4
         with:
           name: VoidLauncherSetup-android-apk
-          path: setup-android/app/build/outputs/apk/debug/VoidLauncherSetup-debug.apk
+          path: setup-android/app/build/outputs/apk/release/VoidLauncherSetup-release.apk
   windows:
     runs-on: windows-latest
     steps:

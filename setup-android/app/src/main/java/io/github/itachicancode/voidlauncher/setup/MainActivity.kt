@@ -1,6 +1,7 @@
 package io.github.itachicancode.voidlauncher.setup
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -12,47 +13,45 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
 
 /**
- * Phone companion with a guided, four-step setup:
- * 1 Welcome, 2 Prepare the TV (developer options), 3 Find the TV on Wi-Fi, 4 Install with a live checklist.
+ * Three calm screens: 1 Get your TV ready, 2 Choose your TV, 3 Install.
+ * After installing, an optional tool can make the Home button open Void Launcher (and undo it).
  */
 class MainActivity : Activity() {
 
     private lateinit var ui: Ui
-    private lateinit var scroll: ScrollView
-    private lateinit var back: Button
-    private lateinit var next: Button
-    private val bars = ArrayList<View>()
+    private lateinit var body: ScrollView
+    private lateinit var counter: TextView
+    private lateinit var primary: Button
+    private lateinit var secondary: TextView
     private val prefs by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
 
     private var page = 0
     private var tvIp = ""
     private var scanning = false
+    private var scanned = false
     private var installing = false
     private var installed = false
-    private val foundTvs = ArrayList<String>()
+    private var failed = false
+    private val found = ArrayList<String>()
 
-    // Step 3 widgets
+    // screen 2
     private var scanStatus: TextView? = null
     private var deviceList: LinearLayout? = null
     private var ipInput: EditText? = null
     private var ipHint: TextView? = null
 
-    // Step 4 widgets
+    // screen 3
     private val stageIcons = ArrayList<TextView>()
-    private var installBtn: Button? = null
     private var resultBox: LinearLayout? = null
-    private var logView: TextView? = null
+    private var details: TextView? = null
 
-    private val stageLabels = listOf(
-        "Download Void Launcher", "Connect to your TV", "Install on your TV", "Try to make it the home screen"
-    )
+    private val stageLabels = listOf("Download and check Void Launcher", "Connect to your TV", "Install", "Finish")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,53 +60,30 @@ class MainActivity : Activity() {
         window.navigationBarColor = Ui.BG
         tvIp = prefs.getString("ip", "") ?: ""
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Ui.BG)
-        }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.BG) }
 
-        // Header: logo, name, progress bars
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val bar = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(20), ui.dp(24), ui.dp(20), ui.dp(12))
+            setPadding(ui.dp(24), ui.dp(22), ui.dp(24), ui.dp(4))
         }
-        header.addView(ImageView(this).apply { setImageResource(R.drawable.ic_launcher) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)))
-        header.addView(ui.text("Void Launcher Setup", 20f, Color.WHITE, true), LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { marginStart = ui.dp(12) })
-        root.addView(header)
+        bar.addView(ui.text("VOID LAUNCHER", 13f, Ui.MUTED, true).apply { letterSpacing = 0.15f },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        counter = ui.text("", 13f, Ui.MUTED)
+        bar.addView(counter)
+        root.addView(bar)
 
-        val barRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(ui.dp(17), 0, ui.dp(17), ui.dp(8))
-        }
-        repeat(4) {
-            val b = View(this)
-            bars.add(b)
-            barRow.addView(b, LinearLayout.LayoutParams(0, ui.dp(5), 1f).apply { setMargins(ui.dp(3), 0, ui.dp(3), 0) })
-        }
-        root.addView(barRow)
+        body = ScrollView(this).apply { isFillViewport = true; overScrollMode = View.OVER_SCROLL_NEVER }
+        root.addView(body, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        scroll = ScrollView(this).apply { isFillViewport = true; overScrollMode = View.OVER_SCROLL_NEVER }
-        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-
-        // Footer navigation
-        val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(20))
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ui.dp(24), ui.dp(8), ui.dp(24), ui.dp(16))
         }
-        back = ui.button("Back", false) { if (!installing && page > 0) showPage(page - 1) }
-        next = ui.button("Next", true) {
-            when (page) {
-                0, 1 -> showPage(page + 1)
-                2 -> { prefs.edit().putString("ip", tvIp).apply(); showPage(3) }
-                else -> finish()
-            }
-        }
-        nav.addView(back, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = ui.dp(8) })
-        nav.addView(next, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.6f))
-        root.addView(nav)
+        primary = ui.primary("Next") { onPrimary() }
+        footer.addView(primary, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        secondary = ui.link("Back", Ui.MUTED) { onSecondary() }.apply { gravity = Gravity.CENTER }
+        footer.addView(secondary, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        root.addView(footer)
 
         setContentView(root)
         showPage(0)
@@ -118,117 +94,113 @@ class MainActivity : Activity() {
         if (!installing && page > 0) showPage(page - 1) else super.onBackPressed()
     }
 
+    // ---------------------------------------------------------------- navigation
+    private fun onPrimary() {
+        when (page) {
+            0 -> showPage(1)
+            1 -> if (Installer.parseTarget(tvIp) != null) { prefs.edit().putString("ip", tvIp).apply(); showPage(2) }
+            else -> if (installed) finish() else if (!installing) runInstall()
+        }
+    }
+
+    private fun onSecondary() {
+        if (!installing && page > 0) showPage(page - 1)
+    }
+
     private fun showPage(i: Int) {
         page = i
-        val v = when (i) {
-            0 -> pageWelcome()
-            1 -> pagePrepare()
-            2 -> pageFind()
-            else -> pageInstall()
-        }
-        scroll.removeAllViews()
+        val v = when (i) { 0 -> pageReady(); 1 -> pageChoose(); else -> pageInstall() }
+        body.removeAllViews()
         v.alpha = 0f
-        scroll.addView(v)
-        v.animate().alpha(1f).setDuration(220).start()
-        scroll.scrollTo(0, 0)
-        bars.forEachIndexed { idx, b -> b.background = ui.shape(if (idx <= i) Ui.ACCENT else Ui.BAR_OFF, 3) }
+        body.addView(v)
+        v.animate().alpha(1f).setDuration(200).start()
+        body.scrollTo(0, 0)
+        counter.text = "${i + 1} / 3"
         updateNav()
+        if (i == 1 && !scanned && !scanning) startScan()
+        if (i == 2) runInstall()
     }
 
     private fun updateNav() {
-        back.visibility = if (page == 0) View.INVISIBLE else View.VISIBLE
-        back.isEnabled = !installing
-        back.alpha = if (installing) 0.4f else 1f
-        next.text = listOf("Get started", "I've done this", "Continue", "Finish")[page]
-        val enabled = when (page) {
-            2 -> Installer.parseTarget(tvIp) != null
-            3 -> installed
+        val ok = when (page) {
+            1 -> Installer.parseTarget(tvIp) != null
+            2 -> !installing
             else -> true
         }
-        next.isEnabled = enabled
-        next.alpha = if (enabled) 1f else 0.4f
+        primary.text = when (page) {
+            0 -> "Next"
+            1 -> "Install on this TV"
+            else -> if (installing) "Installing..." else if (installed) "Done" else if (failed) "Try again" else "Install"
+        }
+        primary.isEnabled = ok
+        primary.alpha = if (ok) 1f else 0.4f
+        secondary.visibility = if (page == 0) View.INVISIBLE else View.VISIBLE
+        secondary.alpha = if (installing) 0.3f else 1f
     }
 
-    // ---------------------------------------------------------------- Step 1
-    private fun pageWelcome(): View = ui.page(
-        ui.title("Put Void Launcher on your TV"),
-        ui.body("This guide installs Void Launcher on your Android TV or Google TV in about 3 minutes. No cables and no computer needed."),
-        ui.card(
-            ui.heading("What you'll need"),
-            ui.bullet("Your TV and its remote"),
-            ui.bullet("This phone, on the same Wi-Fi as the TV"),
-            ui.bullet("About 3 minutes")
+    private fun open(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Throwable) {}
+    }
+
+    // ---------------------------------------------------------------- 1: get ready
+    private fun pageReady(): View = ui.page(
+        ui.title("Get your TV ready"),
+        ui.sub("Turn on debugging once. It takes a minute."),
+        ui.column(
+            ui.step(1, "On your TV open Settings, then Device Preferences, then About."),
+            ui.step(2, "Select \"Android TV OS build\" (or \"Build\") and press OK 7 times, until it says you are a developer."),
+            ui.step(3, "Go back and open Developer options."),
+            ui.step(4, "Turn on USB debugging. If you also see Network debugging, turn that on too.")
         ),
-        ui.card(
-            ui.heading("What happens next"),
-            ui.stepRow(1, "You switch on debugging on the TV (we show you how)."),
-            ui.stepRow(2, "We find your TV on your Wi-Fi."),
-            ui.stepRow(3, "We install Void Launcher on your TV and try to make it your home screen.")
-        )
+        ui.sub("Keep this phone on the same Wi-Fi as your TV."),
+        ui.link("Open the full guide") { open(Installer.INSTALL_GUIDE_URL) }
     )
 
-    // ---------------------------------------------------------------- Step 2
-    private fun pagePrepare(): View = ui.page(
-        ui.title("Turn on debugging on your TV"),
-        ui.body("Do this once, using your TV remote. Menu names differ a little between TV brands."),
-        ui.card(
-            ui.stepRow(1, "Open Settings on your TV."),
-            ui.stepRow(2, "Go to Device Preferences, then About (on some TVs: System, then About)."),
-            ui.stepRow(3, "Select \"Android TV OS build\" (or \"Build\") and press OK 7 times, until it says \"You are now a developer\"."),
-            ui.stepRow(4, "Press Back, then open Developer options."),
-            ui.stepRow(5, "Turn on USB debugging. If you also see \"Network debugging\" or \"ADB debugging over network\", turn that on too.")
-        ),
-        ui.card(
-            ui.heading("Good to know"),
-            ui.body("Only a pairing-code mode called \"Wireless debugging\" is not supported. If your TV only has that, install by USB stick instead (button below)."),
-            ui.button("Open the download page", false) {
-                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Installer.RELEASES_URL))) } catch (_: Throwable) {}
-            }
-        )
-    )
-
-    // ---------------------------------------------------------------- Step 3
-    private fun pageFind(): View {
-        val status = ui.body(if (foundTvs.isEmpty()) "Make sure the TV is on, then scan your Wi-Fi." else "Tap your TV to select it.")
+    // ---------------------------------------------------------------- 2: choose
+    private fun pageChoose(): View {
+        val status = ui.sub(if (scanning) "Looking for TVs on your Wi-Fi..." else if (found.isEmpty()) "No TV found yet." else "Select your TV.")
         scanStatus = status
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         deviceList = list
-        val scanBtn = ui.button("Scan my Wi-Fi for TVs", true) { startScan() }
 
         val input = EditText(this).apply {
             hint = "For example 192.168.1.50"
-            setHintTextColor(Color.parseColor("#6B7090"))
+            setHintTextColor(Color.parseColor("#5C6285"))
             setTextColor(Color.WHITE)
             textSize = 18f
             inputType = InputType.TYPE_CLASS_PHONE
-            background = ui.shape(Ui.BG, 12, Ui.STROKE)
+            background = ui.shape(Ui.BG, 12, Ui.LINE)
             setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
             setText(tvIp)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
                 override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(s: Editable?) {
-                    tvIp = s.toString().trim()
-                    refreshHint()
-                    updateNav()
-                }
+                override fun afterTextChanged(s: Editable?) { tvIp = s.toString().trim(); refreshHint(); refreshDevices(); updateNav() }
             })
         }
         ipInput = input
         val hint = ui.text("", 14f, Ui.MUTED)
         ipHint = hint
-
-        val v = ui.page(
-            ui.title("Find your TV"),
-            ui.body("Your phone and TV must be on the same Wi-Fi."),
-            ui.card(ui.heading("Automatic"), scanBtn, status, list),
-            ui.card(
-                ui.heading("Or type the TV's IP address"),
-                ui.body("On the TV: Settings, Network & Internet, then your Wi-Fi network. The IP address is shown there."),
-                input,
-                hint
-            )
+        val manual = ui.column(
+            ui.sub("On the TV: Settings, Network & Internet, then your network. The IP address is shown there."),
+            input, hint
         )
+        manual.visibility = if (tvIp.isNotEmpty() && tvIp !in found) View.VISIBLE else View.GONE
+
+        val parts = ArrayList<View>()
+        parts += ui.title("Choose your TV")
+        parts += status
+        parts += list
+        parts += ui.link("Scan again") { startScan() }
+        parts += ui.link("Enter the address yourself") {
+            manual.visibility = if (manual.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        parts += manual
+        if (prefs.getString("stock", null) != null) {
+            parts += ui.divider()
+            parts += ui.link("Restore this TV's original home screen", Ui.MUTED) { confirmRestore() }
+        }
+        val v = ui.page(*parts.toTypedArray())
         refreshDevices()
         refreshHint()
         return v
@@ -237,25 +209,25 @@ class MainActivity : Activity() {
     private fun refreshHint() {
         val h = ipHint ?: return
         when {
-            tvIp.isEmpty() -> { h.text = ""; }
+            tvIp.isEmpty() -> h.text = ""
             Installer.parseTarget(tvIp) != null -> { h.text = "\u2713 Looks good"; h.setTextColor(Ui.OK) }
-            else -> { h.text = "That doesn't look like an IP address. It should look like 192.168.1.50"; h.setTextColor(Ui.BAD) }
+            else -> { h.text = "That doesn't look like an IP address (for example 192.168.1.50)"; h.setTextColor(Ui.BAD) }
         }
     }
 
     private fun refreshDevices() {
         val list = deviceList ?: return
         list.removeAllViews()
-        foundTvs.forEach { ip ->
-            val selected = ip == tvIp
-            val row = ui.text("\uD83D\uDCFA  $ip" + if (selected) "   \u2713" else "", 17f, Color.WHITE, selected).apply {
-                background = ui.shape(if (selected) Ui.ACCENT else Ui.BG, 12, if (selected) Ui.ACCENT else Ui.STROKE)
-                setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(14))
+        found.forEach { ip ->
+            val on = ip == tvIp
+            val row = ui.text(if (on) "$ip   \u2713" else ip, 18f, Color.WHITE, on).apply {
+                background = ui.shape(Ui.BG, 14, if (on) Ui.ACCENT else Ui.LINE)
+                setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16))
                 setOnClickListener { tvIp = ip; ipInput?.setText(ip); refreshDevices(); updateNav() }
             }
             list.addView(row, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = ui.dp(8) })
+            ).apply { topMargin = ui.dp(10) })
         }
     }
 
@@ -263,65 +235,65 @@ class MainActivity : Activity() {
         if (scanning) return
         val me = Scanner.localIpv4()
         if (me == null) {
-            scanStatus?.text = "Couldn't detect your Wi-Fi network. Turn on Wi-Fi, or type the TV's IP address below."
+            scanned = true
+            scanStatus?.text = "Couldn't see your Wi-Fi. Turn on Wi-Fi, or enter the TV's address yourself."
             return
         }
         scanning = true
-        foundTvs.clear()
+        scanned = true
+        found.clear()
         refreshDevices()
-        scanStatus?.text = "Scanning your Wi-Fi..."
+        scanStatus?.text = "Looking for TVs on your Wi-Fi..."
         Thread {
             Scanner.scan(
                 me,
-                onFound = { ip -> runOnUiThread { if (!foundTvs.contains(ip)) { foundTvs.add(ip); refreshDevices() } } },
-                onProgress = { done, total -> if (done % 10 == 0 || done == total) runOnUiThread { if (page == 2) scanStatus?.text = "Scanning your Wi-Fi... $done of $total" } }
+                onFound = { ip ->
+                    runOnUiThread {
+                        if (!found.contains(ip)) {
+                            found.add(ip)
+                            if (found.size == 1 && Installer.parseTarget(tvIp) == null) { tvIp = ip; ipInput?.setText(ip) }
+                            refreshDevices(); updateNav()
+                        }
+                    }
+                },
+                onProgress = { _, _ -> }
             )
             runOnUiThread {
                 scanning = false
-                if (page == 2) scanStatus?.text =
-                    if (foundTvs.isEmpty()) "No TV found. Check that debugging is on (previous step), then scan again, or type the IP address."
-                    else "Found ${foundTvs.size}. Tap your TV to select it."
+                if (page == 1) scanStatus?.text =
+                    if (found.isEmpty()) "No TV found. Is debugging on (previous screen)? Scan again, or enter the address yourself."
+                    else "Select your TV."
             }
         }.start()
     }
 
-    // ---------------------------------------------------------------- Step 4
+    // ---------------------------------------------------------------- 3: install
     private fun pageInstall(): View {
         stageIcons.clear()
-        val checklist = ui.card()
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         stageLabels.forEach { label ->
             val icon = ui.text("\u25CB", 18f, Ui.MUTED, true)
             stageIcons.add(icon)
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            row.addView(icon, LinearLayout.LayoutParams(ui.dp(28), LinearLayout.LayoutParams.WRAP_CONTENT))
-            row.addView(ui.text(label, 16f, Color.WHITE))
-            checklist.addView(row, LinearLayout.LayoutParams(
+            row.addView(icon, LinearLayout.LayoutParams(ui.dp(30), LinearLayout.LayoutParams.WRAP_CONTENT))
+            row.addView(ui.text(label, 17f, Color.WHITE))
+            rows.addView(row, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = ui.dp(10) })
+            ).apply { topMargin = ui.dp(14) })
         }
-        val btn = ui.button(if (installed) "Install again" else "Install now", true) { runInstall() }
-        installBtn = btn
-        val result = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        val result = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         resultBox = result
         val log = ui.text("", 12f, Ui.MUTED).apply { visibility = View.GONE; setTextIsSelectable(true) }
-        logView = log
-        val toggle = ui.text("Show details", 14f, Ui.LILAC).apply {
-            setOnClickListener {
-                log.visibility = if (log.visibility == View.GONE) View.VISIBLE else View.GONE
-                text = if (log.visibility == View.GONE) "Show details" else "Hide details"
-            }
+        details = log
+        val toggle = ui.link("Show details", Ui.MUTED) { }
+        toggle.setOnClickListener {
+            log.visibility = if (log.visibility == View.GONE) View.VISIBLE else View.GONE
+            toggle.text = if (log.visibility == View.GONE) "Show details" else "Hide details"
         }
         return ui.page(
-            ui.title("Install on $tvIp"),
-            ui.card(
-                ui.heading("Watch your TV"),
-                ui.body("When you tap Install, a window appears on the TV: \"Allow USB debugging?\". Tick \"Always allow\" and choose Allow.")
-            ),
-            checklist,
-            btn,
-            result,
-            toggle,
-            log
+            ui.title("Installing"),
+            ui.sub("On $tvIp. If your TV asks \"Allow USB debugging?\", tick Always allow and choose Allow."),
+            rows, result, toggle, log
         )
     }
 
@@ -335,18 +307,15 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun log(msg: String) = runOnUiThread { logView?.append(msg + "\n") }
+    private fun log(msg: String) = runOnUiThread { details?.append(msg + "\n") }
 
     private fun runInstall() {
         val target = Installer.parseTarget(tvIp) ?: return
-        installing = true
-        installed = false
+        if (installing) return
+        installing = true; installed = false; failed = false
         updateNav()
-        installBtn?.isEnabled = false
-        installBtn?.alpha = 0.4f
-        resultBox?.visibility = View.GONE
         resultBox?.removeAllViews()
-        logView?.text = ""
+        details?.text = ""
         repeat(stageLabels.size) { mark(it, 'p') }
 
         Thread {
@@ -355,11 +324,11 @@ class MainActivity : Activity() {
                 mark(0, 'a'); log("Downloading ${Installer.APK_URL}")
                 val apk = File(cacheDir, "VoidLauncher.apk")
                 Installer.download(Installer.APK_URL, apk)
-                log("Downloaded ${apk.length() / 1024} KB")
+                log("Downloaded ${apk.length() / 1024} KB; checking it against the published checksum")
+                Installer.verify(apk)
+                log("Checksum OK")
                 mark(0, 'd')
-                val homeSet = Installer.install(
-                    target.first, target.second, Installer.keyPair(filesDir), apk, ::log
-                ) { stage ->
+                val homeSet = Installer.install(target.first, target.second, Installer.keyPair(filesDir), apk, ::log) { stage ->
                     when (stage) {
                         Installer.Stage.CONNECTING -> { current = 1; mark(1, 'a'); log("Connecting to ${target.first}:${target.second}") }
                         Installer.Stage.INSTALLING -> { mark(1, 'd'); current = 2; mark(2, 'a') }
@@ -367,7 +336,7 @@ class MainActivity : Activity() {
                     }
                 }
                 mark(3, 'd')
-                runOnUiThread { showResult(true, homeSet) }
+                runOnUiThread { showResult(true, homeSet, "") }
             } catch (t: Throwable) {
                 mark(current, 'f')
                 log("Error: ${t.javaClass.simpleName}: ${t.message}")
@@ -376,41 +345,72 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun showResult(ok: Boolean, homeSet: Boolean, error: String = "") {
-        installing = false
-        installed = ok
-        installBtn?.isEnabled = true
-        installBtn?.alpha = 1f
-        installBtn?.text = if (ok) "Install again" else "Try again"
+    private fun showResult(ok: Boolean, homeSet: Boolean, error: String) {
+        installing = false; installed = ok; failed = !ok
+        updateNav()
         val box = resultBox ?: return
         box.removeAllViews()
-        box.visibility = View.VISIBLE
-        if (ok && homeSet) {
-            box.addView(ui.card(
-                ui.text("All set!", 22f, Ui.OK, true),
-                ui.body("Void Launcher is now your home screen."),
-                ui.stepRow(1, "Press the Home button on the TV remote any time to come back to it."),
-                ui.stepRow(2, "Highlight an app and long-press OK (or press Menu) to pin it to Favorites.")
-            ))
-        } else if (ok) {
-            box.addView(ui.card(
-                ui.text("Installed!", 22f, Ui.OK, true),
-                ui.body("Most Android TVs keep their own home screen when you press Home, so Void Launcher is not the Home button yet. You can still use it right now:"),
-                ui.stepRow(1, "On the TV, open your apps list (the Apps row or All apps)."),
-                ui.stepRow(2, "Select Void Launcher."),
-                ui.stepRow(3, "Highlight an app and long-press OK (or press Menu) to pin it to Favorites."),
-                ui.body("Want the Home button to open Void Launcher too? On many TVs that works with one reversible command. Tap below for the step-by-step guide."),
-                ui.button("Open the Home button guide", false) {
-                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Installer.GUIDE_URL))) } catch (_: Throwable) {}
-                }
-            ))
+        fun add(v: View, top: Int = 16) = box.addView(v, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(top) })
+        if (!ok) {
+            add(ui.text("That didn't work", 20f, Ui.BAD, true), 24)
+            add(ui.sub(error), 8)
+        } else if (homeSet) {
+            add(ui.text("All set", 20f, Ui.OK, true), 24)
+            add(ui.sub("Void Launcher is your home screen. Press Home on your remote to use it."), 8)
         } else {
-            box.addView(ui.card(
-                ui.text("That didn't work", 20f, Ui.BAD, true),
-                ui.body(error),
-                ui.body("Tap Try again when you're ready. Open Show details below if you need to report a problem.")
-            ))
+            add(ui.text("Installed", 20f, Ui.OK, true), 24)
+            add(ui.sub("Open Void Launcher from your TV's apps list. Most TVs keep their own home screen on the Home button."), 8)
+            add(ui.outline("Make it my Home button") { confirmHomeButton() }, 20)
+            add(ui.sub("Optional, and you can undo it any time."), 8)
         }
-        updateNav()
+        if (ok && prefs.getString("stock", null) != null) {
+            add(ui.link("Restore this TV's original home screen", Ui.MUTED) { confirmRestore() }, 8)
+        }
     }
+
+    // ---------------------------------------------------------------- Home button tool
+    private fun confirmHomeButton() {
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Make it your Home button?")
+            .setMessage("Your TV's own home screen app will be switched off, so the Home button opens Void Launcher. " +
+                "You can switch it back on from this app (\"Restore original home screen\"). Some TVs don't allow this; if so nothing is changed.")
+            .setPositiveButton("Do it") { _, _ -> runHomeTool(restore = false) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun confirmRestore() {
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Restore the original home screen?")
+            .setMessage("Your TV's own home screen app will be switched back on. Void Launcher stays installed.")
+            .setPositiveButton("Restore") { _, _ -> runHomeTool(restore = true) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun runHomeTool(restore: Boolean) {
+        val ip = (if (restore) prefs.getString("stock_ip", null) else null) ?: tvIp
+        val target = Installer.parseTarget(ip)
+        if (target == null) { toast("Enter your TV's address first."); return }
+        toast(if (restore) "Restoring..." else "Working on your TV... this takes a few seconds")
+        Thread {
+            val r = try {
+                val keys = Installer.keyPair(filesDir)
+                if (restore) Installer.restoreHome(target.first, target.second, keys, prefs.getString("stock", "") ?: "")
+                else Installer.makeHomeButton(target.first, target.second, keys)
+            } catch (t: Throwable) {
+                Installer.HomeResult(false, null, Installer.explain(t))
+            }
+            runOnUiThread {
+                if (r.ok && !restore && r.stockPackage != null) prefs.edit().putString("stock", r.stockPackage).putString("stock_ip", tvIp).apply()
+                if (r.ok && restore) prefs.edit().remove("stock").remove("stock_ip").apply()
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setMessage(r.message).setPositiveButton("OK", null).show()
+                if (page == 2) showResult(true, false, "")
+            }
+        }.start()
+    }
+
+    private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show()
 }

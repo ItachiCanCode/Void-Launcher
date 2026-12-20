@@ -10,25 +10,22 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Small view factory so the screens read like a layout description. Dark theme matching the launcher. */
+/** Tiny view factory for the setup screens: one dark surface, one accent color, plenty of space. */
 class Ui(private val ctx: Context) {
     private val density = ctx.resources.displayMetrics.density
     fun dp(v: Int): Int = (v * density).toInt()
 
     companion object {
         val BG = Color.parseColor("#0B0E1A")
-        val CARD = Color.parseColor("#151A2E")
-        val STROKE = Color.parseColor("#262D4A")
+        val LINE = Color.parseColor("#232949")
+        val MUTED = Color.parseColor("#9AA0B8")
         val ACCENT = Color.parseColor("#7C5CFF")
-        val LILAC = Color.parseColor("#B9A8FF")
-        val MUTED = Color.parseColor("#B8BCD0")
         val OK = Color.parseColor("#3DDC84")
         val BAD = Color.parseColor("#FF6B6B")
-        val BAR_OFF = Color.parseColor("#2A3050")
     }
 
-    fun shape(fill: Int, radiusDp: Int, stroke: Int = 0, oval: Boolean = false): GradientDrawable = GradientDrawable().apply {
-        if (oval) shape = GradientDrawable.OVAL else cornerRadius = radiusDp * density
+    fun shape(fill: Int, radiusDp: Int, stroke: Int = 0): GradientDrawable = GradientDrawable().apply {
+        cornerRadius = radiusDp * density
         setColor(fill)
         if (stroke != 0) setStroke(dp(1), stroke)
     }
@@ -38,58 +35,57 @@ class Ui(private val ctx: Context) {
         textSize = size
         setTextColor(color)
         if (bold) setTypeface(typeface, Typeface.BOLD)
-        setLineSpacing(0f, 1.15f)
+        setLineSpacing(0f, 1.2f)
     }
 
-    fun title(s: String) = text(s, 26f, Color.WHITE, true)
-    fun heading(s: String) = text(s, 18f, Color.WHITE, true)
-    fun body(s: String) = text(s, 16f, MUTED)
-    fun bullet(s: String) = text("\u2022  $s", 16f, MUTED)
+    fun title(s: String) = text(s, 28f, Color.WHITE, true)
+    fun sub(s: String) = text(s, 16f, MUTED)
 
-    fun space(h: Int): View = View(ctx).apply { layoutParams = LinearLayout.LayoutParams(1, dp(h)) }
-
-    private fun lp(top: Int = 0) = LinearLayout.LayoutParams(
+    private fun lp(top: Int) = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
     ).apply { topMargin = dp(top) }
 
-    /** A rounded panel holding [views] stacked vertically. */
-    fun card(vararg views: View): LinearLayout = LinearLayout(ctx).apply {
-        orientation = LinearLayout.VERTICAL
-        background = shape(CARD, 16, STROKE)
-        setPadding(dp(16), dp(16), dp(16), dp(16))
-        views.forEachIndexed { i, v -> addView(v, lp(if (i == 0) 0 else 10)) }
-    }
-
-    /** A page: [views] stacked with even spacing and screen padding. */
+    /** A screen: [views] stacked with generous spacing. The first gets none, the second a little more. */
     fun page(vararg views: View): LinearLayout = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(20), dp(8), dp(20), dp(24))
+        setPadding(dp(24), dp(12), dp(24), dp(24))
+        views.forEachIndexed { i, v -> addView(v, lp(if (i == 0) 0 else if (i == 1) 8 else 20)) }
+    }
+
+    fun column(vararg views: View): LinearLayout = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
         views.forEachIndexed { i, v -> addView(v, lp(if (i == 0) 0 else 14)) }
     }
 
-    /** "1  Do this" row with a numbered badge. */
-    fun stepRow(n: Int, s: String): LinearLayout = LinearLayout(ctx).apply {
+    /** "1  Do this": the number in the accent color, no boxes. */
+    fun step(n: Int, s: String): LinearLayout = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.TOP
-        val badge = text(n.toString(), 14f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-            background = shape(ACCENT, 0, 0, true)
-        }
-        addView(badge, LinearLayout.LayoutParams(dp(28), dp(28)))
-        addView(text(s, 16f, Color.WHITE), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginStart = dp(12)
-        })
+        addView(text(n.toString(), 17f, ACCENT, true), LinearLayout.LayoutParams(dp(30), LinearLayout.LayoutParams.WRAP_CONTENT))
+        addView(text(s, 17f, Color.WHITE), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
     }
 
-    fun button(label: String, primary: Boolean, onClick: () -> Unit): Button = Button(ctx).apply {
+    fun divider(): View = View(ctx).apply { setBackgroundColor(LINE); layoutParams = LinearLayout.LayoutParams(-1, dp(1)) }
+
+    fun primary(label: String, onClick: () -> Unit): Button = Button(ctx).apply {
         text = label
         isAllCaps = false
-        textSize = 16f
+        textSize = 17f
         setTextColor(Color.WHITE)
         setTypeface(typeface, Typeface.BOLD)
-        background = if (primary) shape(ACCENT, 14) else shape(CARD, 14, STROKE)
-        minimumHeight = dp(52)
-        setPadding(dp(16), dp(8), dp(16), dp(8))
+        background = shape(ACCENT, 16)
+        minimumHeight = dp(56)
+        stateListAnimator = null
+        setOnClickListener { onClick() }
+    }
+
+    fun outline(label: String, onClick: () -> Unit): Button = primary(label, onClick).apply {
+        background = shape(BG, 16, LINE)
+    }
+
+    /** Plain tappable text (no box). */
+    fun link(label: String, color: Int = ACCENT, onClick: () -> Unit): TextView = text(label, 16f, color).apply {
+        setPadding(0, dp(10), 0, dp(10))
         setOnClickListener { onClick() }
     }
 }
