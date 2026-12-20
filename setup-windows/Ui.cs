@@ -94,29 +94,12 @@ class VStack : Panel, IStackItem
     }
 }
 
-/// <summary>A rounded panel with a border, holding stacked content.</summary>
-sealed class Card : VStack
-{
-    public Card() { Inner = new Padding(Theme.S(18)); Gap = Theme.S(10); }
-
-    protected override void OnPaintBackground(PaintEventArgs e)
-    {
-        base.OnPaintBackground(e);
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        var r = new Rectangle(0, 0, Width - 1, Height - 1);
-        using var path = Theme.Round(r, Theme.S(14));
-        using var fill = new SolidBrush(Theme.Card);
-        using var pen = new Pen(Theme.Stroke);
-        g.FillPath(fill, path);
-        g.DrawPath(pen, path);
-    }
-}
-
 /// <summary>Wrapped text. Reports its own height for a given width.</summary>
 sealed class Para : Control, IStackItem
 {
-    const TextFormatFlags Flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.Left | TextFormatFlags.Top;
+    const TextFormatFlags BaseFlags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.Top;
+    public bool Center { get; set; }
+    TextFormatFlags Flags => BaseFlags | (Center ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left);
 
     public Para(string text, float size = 10.5f, Color? color = null, bool bold = false)
     {
@@ -142,7 +125,7 @@ sealed class Para : Control, IStackItem
     protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
 }
 
-/// <summary>"1  Do this" row with a numbered badge.</summary>
+/// <summary>"1  Do this": the number in the accent color, no boxes.</summary>
 sealed class StepRow : Control, IStackItem
 {
     const TextFormatFlags Flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.Left | TextFormatFlags.Top;
@@ -153,25 +136,27 @@ sealed class StepRow : Control, IStackItem
         this.number = number;
         SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         BackColor = Color.Transparent;
-        Font = Theme.F(10.5f);
+        Font = Theme.F(11f);
         ForeColor = Color.White;
         Text = text;
     }
 
-    int TextLeft => Theme.S(42);
+    int TextLeft => Theme.S(34);
     public int HeightFor(int width) =>
-        Math.Max(Theme.S(28), TextRenderer.MeasureText(Text, Font, new Size(Math.Max(20, width - TextLeft), 0), Flags).Height + Theme.S(4));
+        Math.Max(Theme.S(26), TextRenderer.MeasureText(Text, Font, new Size(Math.Max(20, width - TextLeft), 0), Flags).Height + Theme.S(4));
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        int d = Theme.S(28);
-        using (var br = new SolidBrush(Theme.Accent)) g.FillEllipse(br, 0, 0, d, d);
-        TextRenderer.DrawText(g, number.ToString(), Theme.F(10f, FontStyle.Bold), new Rectangle(0, 0, d, d), Color.White,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-        TextRenderer.DrawText(g, Text, Font, new Rectangle(TextLeft, Theme.S(2), Width - TextLeft, Height), ForeColor, Flags);
+        TextRenderer.DrawText(e.Graphics, number.ToString(), Theme.F(11f, FontStyle.Bold), new Rectangle(0, 0, TextLeft, Height), Theme.Accent,
+            TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(TextLeft, 0, Width - TextLeft, Height), ForeColor, Flags);
     }
+}
+
+/// <summary>A thin separator line.</summary>
+sealed class Rule : Control
+{
+    public Rule() { Height = Theme.S(1); BackColor = Theme.Stroke; }
 }
 
 /// <summary>Rounded button. Primary = filled accent; otherwise outlined; Selected highlights a choice.</summary>
@@ -272,72 +257,3 @@ sealed class StageRow : Control
     }
 }
 
-/// <summary>Thin rounded progress bar.</summary>
-sealed class Meter : Control
-{
-    float value;
-    public float Value { get => value; set { this.value = Math.Clamp(value, 0f, 1f); Invalidate(); } }
-
-    public Meter()
-    {
-        SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        BackColor = Color.Transparent;
-        Height = Theme.S(8);
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        var track = new Rectangle(0, 0, Width - 1, Height - 1);
-        using (var p = Theme.Round(track, Height / 2)) using (var br = new SolidBrush(Theme.Stroke)) g.FillPath(br, p);
-        int w = (int)((Width - 1) * value);
-        if (w > Height)
-            using (var p = Theme.Round(new Rectangle(0, 0, w, Height - 1), Height / 2)) using (var br = new SolidBrush(Theme.Accent)) g.FillPath(br, p);
-    }
-}
-
-/// <summary>Left column: logo, name and the four setup steps with their progress.</summary>
-sealed class SideBar : Panel
-{
-    public int Step { get; set; }
-    static readonly string[] Labels = { "Welcome", "Prepare your TV", "Find your TV", "Install" };
-
-    public SideBar()
-    {
-        DoubleBuffered = true;
-        BackColor = Theme.Side;
-        Dock = DockStyle.Left;
-        Width = Theme.S(260);
-        ResizeRedraw = true;
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        int x = Theme.S(28), y = Theme.S(32), d = Theme.S(46);
-        using (var br = new SolidBrush(Theme.Accent)) g.FillEllipse(br, x, y, d, d);
-        using (var br = new SolidBrush(Color.Black)) g.FillEllipse(br, x + Theme.S(8), y + Theme.S(8), d - Theme.S(16), d - Theme.S(16));
-        using (var pen = new Pen(Theme.Lilac, Theme.S(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-            g.DrawArc(pen, x + Theme.S(5), y + Theme.S(5), d - Theme.S(10), d - Theme.S(10), 200, 60);
-        TextRenderer.DrawText(g, "Void Launcher", Theme.F(13f, FontStyle.Bold), new Point(x + d + Theme.S(12), y - Theme.S(1)), Color.White);
-        TextRenderer.DrawText(g, "Setup", Theme.F(10f), new Point(x + d + Theme.S(12), y + Theme.S(23)), Theme.Lilac);
-
-        for (int i = 0; i < Labels.Length; i++)
-        {
-            int ry = Theme.S(140) + i * Theme.S(56), cd = Theme.S(30), cx = x;
-            bool done = i < Step, now = i == Step;
-            using (var br = new SolidBrush(done ? Theme.Ok : now ? Theme.Accent : Theme.Stroke)) g.FillEllipse(br, cx, ry, cd, cd);
-            if (done)
-                using (var pen = new Pen(Color.FromArgb(11, 14, 26), 2.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                    g.DrawLines(pen, new[] { new PointF(cx + cd * 0.27f, ry + cd * 0.53f), new PointF(cx + cd * 0.44f, ry + cd * 0.70f), new PointF(cx + cd * 0.74f, ry + cd * 0.32f) });
-            else
-                TextRenderer.DrawText(g, (i + 1).ToString(), Theme.F(10f, FontStyle.Bold), new Rectangle(cx, ry, cd, cd),
-                    now ? Color.White : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, Labels[i], Theme.F(11f, now ? FontStyle.Bold : FontStyle.Regular),
-                new Rectangle(cx + cd + Theme.S(14), ry, Width - cx - cd - Theme.S(30), cd),
-                now ? Color.White : done ? Theme.Muted : Theme.Dim, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
-        }
-    }
-}

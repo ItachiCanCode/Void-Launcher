@@ -28,7 +28,18 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - run: dotnet publish setup-windows/VoidLauncherSetup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out
+      - name: Self-test the Windows app (logic checks and a rendering of every screen)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath out/VoidLauncherSetup.exe -ArgumentList '--selftest','previews' -Wait -PassThru
+          if (Test-Path previews/selftest.txt) { Get-Content previews/selftest.txt | Write-Host } else { Write-Host 'selftest.txt was not written' }
+          Get-ChildItem previews -ErrorAction SilentlyContinue | Format-Table Name, Length | Out-String | Write-Host
+          if ($p.ExitCode -ne 0) { Write-Host "::error title=Windows self-test::exit code $($p.ExitCode); see log"; exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: VoidLauncherSetup-windows-exe
           path: out/VoidLauncherSetup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-previews
+          path: previews/

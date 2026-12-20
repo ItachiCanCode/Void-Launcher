@@ -9,7 +9,7 @@
     <RootNamespace>VoidLauncherSetup</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <Version>1.0.0-beta4</Version>
+    <Version>1.1.0</Version>
     <Product>Void Launcher Setup</Product>
     <Company>ItachiCanCode</Company>
   </PropertyGroup>

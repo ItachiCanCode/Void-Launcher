@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -12,6 +13,8 @@ static class Core
 {
     public const string ReleasesUrl = "https://github.com/ItachiCanCode/Void-Launcher/releases/latest";
     public const string ApkUrl = ReleasesUrl + "/download/VoidLauncher.apk";
+    public const string SumsUrl = ReleasesUrl + "/download/SHA256SUMS.txt";
+    public const string InstallGuideUrl = "https://github.com/ItachiCanCode/Void-Launcher#install-on-your-tv";
     public const string AdbZipUrl = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip";
     public const string LauncherPackage = "io.github.itachicancode.voidlauncher";
     public const string GuideUrl = "https://github.com/ItachiCanCode/Void-Launcher#make-it-your-home-button-advanced";
@@ -101,12 +104,64 @@ static class Core
         await resp.Content.CopyToAsync(fs, ct);
     }
 
+    public static async Task<string> DownloadTextAsync(string url, CancellationToken ct)
+    {
+        using var resp = await Http.GetAsync(url, ct);
+        if (!resp.IsSuccessStatusCode) throw new AdbException($"Download failed: HTTP {(int)resp.StatusCode}");
+        return await resp.Content.ReadAsStringAsync(ct);
+    }
+
+    public static string Sha256(string path)
+    {
+        using var fs = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(fs)).ToLowerInvariant();
+    }
+
+    /// <summary>Finds <paramref name="name"/> in the text of a SHA256SUMS file ("hash  name" per line).</summary>
+    public static string? ParseChecksum(string sums, string name)
+    {
+        foreach (var line in sums.Split('\n'))
+        {
+            var parts = Regex.Split(line.Trim(), @"\s+", RegexOptions.None);
+            if (parts.Length >= 2 && parts[1].TrimStart('*') == name) return parts[0].ToLowerInvariant();
+        }
+        return null;
+    }
+
+    /// <summary>Refuses to continue unless the file matches the checksum published with the release.</summary>
+    public static async Task VerifyAsync(string path, string name, CancellationToken ct)
+    {
+        var expected = ParseChecksum(await DownloadTextAsync(SumsUrl, ct), name)
+            ?? throw new AdbException($"Couldn't verify the download: no checksum is published for {name}");
+        if (!string.Equals(Sha256(path), expected, StringComparison.OrdinalIgnoreCase))
+            throw new AdbException("Checksum mismatch: the download is damaged or was changed");
+    }
+
+    /// <summary>The app that owns the foreground, from `dumpsys activity activities` output.</summary>
+    public static string? ParseResumedPackage(string dumpsys)
+    {
+        foreach (var line in dumpsys.Split('\n'))
+        {
+            if (!line.Contains("ResumedActivity", StringComparison.OrdinalIgnoreCase)) continue;
+            var m = Regex.Match(line, @"u\d+\s+([A-Za-z0-9_.]+)/");
+            if (m.Success) return m.Groups[1].Value;
+        }
+        return null;
+    }
+
+    static readonly Regex PackageRx = new(@"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$");
+    public static bool IsValidPackage(string p) => PackageRx.IsMatch(p);
+
     static string FirstLine(string s) => s.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? s;
 
     /// <summary>Turns adb/network output into advice a non-technical person can act on.</summary>
     public static string Explain(string message)
     {
         var o = message.ToLowerInvariant();
+        if (o.Contains("checksum mismatch"))
+            return "The download didn't match its published checksum, so it was not installed. Try again; if it keeps happening, download VoidLauncher.apk from the releases page.";
+        if (o.Contains("couldn't verify"))
+            return "Couldn't verify the download, so it was not installed. Check your internet connection and try again.";
         if (o.Contains("install_failed"))
             return "The TV rejected the install (" + FirstLine(message) + "). If an older copy is installed, uninstall it on the TV and try again.";
         if (o.Contains("http 404"))
@@ -181,5 +236,76 @@ sealed class Adb
             return (-1, "timed out running adb " + args);
         }
         return (p.ExitCode, ((await so) + (await se)).Trim());
+    }
+}
+
+public sealed record HomeResult(bool Ok, string? Stock, string Message);
+
+/// <summary>Makes the Home button open Void Launcher by switching off the TV's own home screen app (reversible).</summary>
+static class HomeTool
+{
+    static async Task<string?> TopAfterHomeKeyAsync(Adb adb, string addr, CancellationToken ct)
+    {
+        await adb.RunAsync($"-s {addr} shell input keyevent KEYCODE_HOME", 15000, ct);
+        await Task.Delay(3000, ct);
+        var r = await adb.RunAsync($"-s {addr} shell dumpsys activity activities", 30000, ct);
+        return Core.ParseResumedPackage(r.Output);
+    }
+
+    public static async Task<HomeResult> MakeAsync(Adb adb, string addr, CancellationToken ct)
+    {
+        var top = await TopAfterHomeKeyAsync(adb, addr, ct);
+        if (top == null) return new(false, null, "Couldn't tell which home screen your TV uses.");
+        if (top == Core.LauncherPackage) return new(true, null, "Void Launcher already opens when you press Home.");
+        if (!Core.IsValidPackage(top) || top == "android" || top.StartsWith("com.android.systemui"))
+            return new(false, top, $"Your TV's home screen ({top}) is a system component, so it was left alone.");
+        var homes = await adb.RunAsync($"-s {addr} shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME", 20000, ct);
+        if (!homes.Output.Contains(top)) return new(false, top, $"{top} doesn't look like a home screen app, so it was left alone.");
+        var r = await adb.RunAsync($"-s {addr} shell pm disable-user --user 0 {top}", 20000, ct);
+        if (!r.Output.Contains("disabled"))
+            return new(false, top, $"Your TV does not allow its home screen to be switched off ({r.Output.Trim()}).");
+        if (await TopAfterHomeKeyAsync(adb, addr, ct) == Core.LauncherPackage) return new(true, top, "Done. Home now opens Void Launcher.");
+        await adb.RunAsync($"-s {addr} shell pm enable {top}", 20000, ct);
+        return new(false, top, "Void Launcher did not take over, so your TV's home screen was switched back on.");
+    }
+
+    public static async Task<HomeResult> RestoreAsync(Adb adb, string addr, string stock, CancellationToken ct)
+    {
+        if (!Core.IsValidPackage(stock)) return new(false, stock, "That is not a valid app name.");
+        var r = await adb.RunAsync($"-s {addr} shell pm enable {stock}", 20000, ct);
+        if (!r.Output.Contains("enabled")) return new(false, stock, $"The TV did not switch its home screen back on ({r.Output.Trim()}).");
+        await adb.RunAsync($"-s {addr} shell input keyevent KEYCODE_HOME", 15000, ct);
+        return new(true, stock, "Your TV's original home screen is back.");
+    }
+}
+
+/// <summary>Remembers the last TV address and, if the Home button tool was used, which app it switched off.</summary>
+static class Saved
+{
+    static string FilePath(Adb adb) => Path.Combine(adb.WorkDir, "settings.txt");
+
+    public static Dictionary<string, string> Load(Adb adb)
+    {
+        var d = new Dictionary<string, string>();
+        try
+        {
+            foreach (var line in File.ReadAllLines(FilePath(adb)))
+            {
+                var i = line.IndexOf('=');
+                if (i > 0) d[line[..i]] = line[(i + 1)..];
+            }
+        }
+        catch { /* first run */ }
+        return d;
+    }
+
+    public static void Save(Adb adb, Dictionary<string, string> d)
+    {
+        try
+        {
+            Directory.CreateDirectory(adb.WorkDir);
+            File.WriteAllLines(FilePath(adb), d.Select(kv => kv.Key + "=" + kv.Value));
+        }
+        catch { /* not critical */ }
     }
 }

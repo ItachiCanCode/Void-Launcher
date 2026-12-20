@@ -3,95 +3,101 @@ using System.Text.RegularExpressions;
 
 namespace VoidLauncherSetup;
 
-/// <summary>Guided setup: 1 Welcome, 2 Prepare the TV, 3 Find the TV, 4 Install with a live checklist.</summary>
+/// <summary>Three calm screens: 1 Get your TV ready, 2 Choose your TV, 3 Install (then an optional Home button tool).</summary>
 sealed class MainForm : Form
 {
-    static readonly string[] StageNames = { "Download Void Launcher", "Connect to your TV", "Install on your TV", "Try to make it the home screen" };
+    static readonly string[] StageNames = { "Download and check Void Launcher", "Connect to your TV", "Install", "Finish" };
 
     readonly Adb adb = new();
-    readonly SideBar side = new();
+    readonly bool demo;
+    readonly Panel top = new() { Dock = DockStyle.Top, Height = Theme.S(64), BackColor = Theme.Bg };
     readonly Panel host = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Bg };
-    readonly Panel footer = new() { Dock = DockStyle.Bottom, Height = Theme.S(80), BackColor = Theme.Bg };
-    readonly PillButton back = new() { Text = "Back", Primary = false, Width = Theme.S(120) };
-    readonly PillButton next = new() { Text = "Next", Width = Theme.S(200) };
+    readonly Panel footer = new() { Dock = DockStyle.Bottom, Height = Theme.S(124), BackColor = Theme.Bg };
+    readonly PillButton primary = new() { Text = "Next", Height = Theme.S(52) };
+    readonly Para secondary = new("Back", 10.5f, Theme.Muted) { Center = true, Cursor = Cursors.Hand };
     readonly List<string> found = new();
+    readonly Dictionary<string, string> saved;
     readonly CancellationTokenSource cts = new();
 
     VStack? current;
     int page, lastHostWidth;
     string tvIp = "";
     string? localApk;
-    bool scanning, installing, installed;
+    bool scanning, scanned, installing, installed, failed;
 
-    // Step 3
+    // screen 2
     Para? scanStatus, ipHint;
-    VStack? deviceBox;
+    VStack? deviceBox, manualBox;
     TextBox? ipBox;
 
-    // Step 4
+    // screen 3
     readonly List<StageRow> stages = new();
-    PillButton? installBtn;
     VStack? resultBox;
     TextBox? logBox;
-    Meter? meter;
-    Para? apkNote;
 
-    public MainForm()
+    public MainForm(bool demo = false)
     {
+        this.demo = demo;
         Text = "Void Launcher Setup";
         AutoScaleMode = AutoScaleMode.None;
-        ClientSize = new Size(Theme.S(980), Theme.S(680));
-        MinimumSize = new Size(Theme.S(820), Theme.S(560));
+        ClientSize = new Size(Theme.S(820), Theme.S(660));
+        MinimumSize = new Size(Theme.S(560), Theme.S(560));
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Theme.Bg;
         DoubleBuffered = true;
         try { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!); } catch { /* keep default window icon */ }
 
-        var right = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg };
-        right.Controls.Add(host);
-        right.Controls.Add(footer);
-        Controls.Add(right);
-        Controls.Add(side);
+        saved = demo ? new() : Saved.Load(adb);
+        if (saved.TryGetValue("ip", out var ip)) tvIp = ip;
 
-        footer.Controls.Add(back);
-        footer.Controls.Add(next);
-        footer.Resize += (_, _) => PlaceButtons();
+        top.Paint += (_, e) =>
+        {
+            TextRenderer.DrawText(e.Graphics, "VOID LAUNCHER", Theme.F(9.5f, FontStyle.Bold), new Point(Theme.S(32), Theme.S(26)), Theme.Muted);
+            var counter = $"{page + 1} / 3";
+            var size = TextRenderer.MeasureText(counter, Theme.F(9.5f));
+            TextRenderer.DrawText(e.Graphics, counter, Theme.F(9.5f), new Point(top.Width - size.Width - Theme.S(32), Theme.S(26)), Theme.Muted);
+        };
+        top.Resize += (_, _) => top.Invalidate();
+
+        footer.Controls.Add(primary);
+        footer.Controls.Add(secondary);
+        footer.Resize += (_, _) => PlaceFooter();
+        Controls.Add(host);
+        Controls.Add(footer);
+        Controls.Add(top);
         host.ClientSizeChanged += (_, _) => { if (host.ClientSize.Width != lastHostWidth) Reflow(); };
 
-        back.Click += (_, _) => { if (!installing && page > 0) Show(page - 1); };
-        next.Click += (_, _) =>
-        {
-            if (page < 3) Show(page + 1); else Close();
-        };
+        primary.Click += async (_, _) => await OnPrimaryAsync();
+        secondary.Click += (_, _) => { if (!installing && page > 0) Show(page - 1); };
         FormClosing += (_, _) => cts.Cancel();
 
-        PlaceButtons();
+        PlaceFooter();
         Show(0);
     }
 
-    void PlaceButtons()
+    int ColumnWidth(int available) => Math.Max(Theme.S(300), Math.Min(Theme.S(560), available - Theme.S(48)));
+
+    void PlaceFooter()
     {
-        next.Top = back.Top = Theme.S(16);
-        next.Left = footer.Width - next.Width - Theme.S(36);
-        back.Left = next.Left - back.Width - Theme.S(12);
+        int w = ColumnWidth(footer.Width), x = (footer.Width - w) / 2;
+        primary.SetBounds(x, Theme.S(12), w, Theme.S(52));
+        secondary.SetBounds(x, primary.Bottom + Theme.S(14), w, Theme.S(26));
     }
 
     // -------------------------------------------------------------- layout helpers
-    static VStack Stack() => new() { Gap = Theme.S(14) };
+    static VStack Stack() => new() { Gap = Theme.S(16) };
     static Para Title(string s) => new(s, 22f, Color.White, true);
-    static Para Heading(string s) => new(s, 12.5f, Color.White, true);
-    static Para Body(string s) => new(s);
-    static Para Bullet(string s) => new("\u2022  " + s);
+    static Para Sub(string s) => new(s, 11f, Theme.Muted);
 
     void Reflow()
     {
         if (current == null) return;
         lastHostWidth = host.ClientSize.Width;
-        int w = Math.Max(Theme.S(320), host.ClientSize.Width - Theme.S(80));
+        int w = ColumnWidth(host.ClientSize.Width);
         int h = current.HeightFor(w);
-        current.SetBounds(Theme.S(40), Theme.S(28), w, h);
+        current.SetBounds((host.ClientSize.Width - w) / 2, Theme.S(8), w, h);
         current.Reflow();
-        host.AutoScrollMinSize = new Size(0, h + Theme.S(56));
+        host.AutoScrollMinSize = new Size(0, h + Theme.S(32));
     }
 
     void Show(int i)
@@ -99,23 +105,47 @@ sealed class MainForm : Form
         page = i;
         host.SuspendLayout();
         if (current != null) { host.Controls.Remove(current); current.Dispose(); }
-        current = i switch { 0 => PageWelcome(), 1 => PagePrepare(), 2 => PageFind(), _ => PageInstall() };
+        current = i switch { 0 => PageReady(), 1 => PageChoose(), _ => PageInstall() };
         host.Controls.Add(current);
         host.AutoScrollPosition = new Point(0, 0);
         host.ResumeLayout();
         Reflow();
-        side.Step = i;
-        side.Invalidate();
+        top.Invalidate();
         UpdateNav();
+        if (!demo)
+        {
+            if (i == 1 && !scanned && !scanning) _ = ScanAsync();
+            if (i == 2) _ = InstallAsync();
+        }
     }
 
     void UpdateNav()
     {
-        back.Visible = page > 0;
-        back.Enabled = !installing;
-        next.Text = new[] { "Get started", "I've done this", "Continue", "Finish" }[page];
-        next.Enabled = page switch { 2 => Core.ParseTarget(tvIp) != null, 3 => installed, _ => true };
-        PlaceButtons();
+        primary.Text = page switch
+        {
+            0 => "Next",
+            1 => "Install on this TV",
+            _ => installing ? "Installing..." : installed ? "Done" : failed ? "Try again" : "Install"
+        };
+        primary.Enabled = page switch { 1 => Core.ParseTarget(tvIp) != null, 2 => !installing, _ => true };
+        secondary.Visible = page > 0;
+        secondary.Enabled = !installing;
+        secondary.ForeColor = installing ? Theme.Dim : Theme.Muted;
+        PlaceFooter();
+    }
+
+    async Task OnPrimaryAsync()
+    {
+        if (page == 0) Show(1);
+        else if (page == 1) { if (Core.ParseTarget(tvIp) != null) { Remember(); Show(2); } }
+        else if (installed) Close();
+        else if (!installing) await InstallAsync();
+    }
+
+    void Remember()
+    {
+        saved["ip"] = tvIp;
+        if (!demo) Saved.Save(adb, saved);
     }
 
     static void OpenUrl(string url)
@@ -123,72 +153,52 @@ sealed class MainForm : Form
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { /* no browser available */ }
     }
 
-    // -------------------------------------------------------------- step 1
-    VStack PageWelcome()
+    // -------------------------------------------------------------- 1: get ready
+    VStack PageReady()
     {
         var p = Stack();
-        p.Add(Title("Put Void Launcher on your TV"));
-        p.Add(Body("This guide installs Void Launcher on your Android TV or Google TV in about 3 minutes. No cables needed."));
-        var need = p.Add(new Card());
-        need.Add(Heading("What you'll need"));
-        need.Add(Bullet("Your TV and its remote"));
-        need.Add(Bullet("This PC, on the same network (Wi-Fi or cable) as the TV"));
-        need.Add(Bullet("About 3 minutes"));
-        var steps = p.Add(new Card());
-        steps.Add(Heading("What happens next"));
-        steps.Add(new StepRow(1, "You switch on debugging on the TV (we show you how)."));
-        steps.Add(new StepRow(2, "We find your TV on your network."));
-        steps.Add(new StepRow(3, "We install Void Launcher on your TV and try to make it your home screen."));
-        var note = p.Add(new Card());
-        note.Add(Heading("Good to know"));
-        note.Add(Body("Windows may say \"unknown publisher\" when this app starts, because it is not code-signed. Choose More info, then Run anyway. The app downloads Google's official adb tool and the Void Launcher release from GitHub."));
+        p.Add(Title("Get your TV ready"));
+        p.Add(Sub("Turn on debugging once. It takes a minute."));
+        var steps = p.Add(new VStack { Gap = Theme.S(12) });
+        steps.Add(new StepRow(1, "On your TV open Settings, then Device Preferences, then About."));
+        steps.Add(new StepRow(2, "Select \"Android TV OS build\" (or \"Build\") and press OK 7 times, until it says you are a developer."));
+        steps.Add(new StepRow(3, "Go back and open Developer options."));
+        steps.Add(new StepRow(4, "Turn on USB debugging. If you also see Network debugging, turn that on too."));
+        p.Add(Sub("Keep this PC on the same network as your TV."));
+        p.Add(new Para("Open the full guide").AsLink(() => OpenUrl(Core.InstallGuideUrl)));
         return p;
     }
 
-    // -------------------------------------------------------------- step 2
-    VStack PagePrepare()
+    // -------------------------------------------------------------- 2: choose
+    VStack PageChoose()
     {
         var p = Stack();
-        p.Add(Title("Turn on debugging on your TV"));
-        p.Add(Body("Do this once, using your TV remote. Menu names differ a little between TV brands."));
-        var steps = p.Add(new Card());
-        steps.Add(new StepRow(1, "Open Settings on your TV."));
-        steps.Add(new StepRow(2, "Go to Device Preferences, then About (on some TVs: System, then About)."));
-        steps.Add(new StepRow(3, "Select \"Android TV OS build\" (or \"Build\") and press OK 7 times, until it says \"You are now a developer\"."));
-        steps.Add(new StepRow(4, "Press Back, then open Developer options."));
-        steps.Add(new StepRow(5, "Turn on USB debugging. If you also see \"Network debugging\" or \"ADB debugging over network\", turn that on too."));
-        var know = p.Add(new Card());
-        know.Add(Heading("Good to know"));
-        know.Add(Body("Only a pairing-code mode called \"Wireless debugging\" is not supported. If your TV only has that, install from a USB stick instead."));
-        know.Add(new Para("Open the download page").AsLink(() => OpenUrl(Core.ReleasesUrl)));
-        return p;
-    }
-
-    // -------------------------------------------------------------- step 3
-    VStack PageFind()
-    {
-        var p = Stack();
-        p.Add(Title("Find your TV"));
-        p.Add(Body("Your PC and TV must be on the same network."));
-
-        var auto = p.Add(new Card());
-        auto.Add(Heading("Automatic"));
-        var scanBtn = auto.Add(new PillButton { Text = "Scan my network for TVs" });
-        scanBtn.Click += async (_, _) => await ScanAsync(scanBtn);
-        scanStatus = auto.Add(new Para(found.Count == 0 ? "Make sure the TV is on, then scan." : "Select your TV below."));
-        deviceBox = auto.Add(new VStack { Gap = Theme.S(8) });
-
-        var manual = p.Add(new Card());
-        manual.Add(Heading("Or type the TV's IP address"));
-        manual.Add(Body("On the TV: Settings, Network & Internet, then your network. The IP address is shown there."));
-        ipBox = manual.Add(new TextBox
+        p.Add(Title("Choose your TV"));
+        scanStatus = p.Add(Sub(scanning ? "Looking for TVs on your network..." : found.Count == 0 ? "No TV found yet." : "Select your TV."));
+        deviceBox = p.Add(new VStack { Gap = Theme.S(10) });
+        p.Add(new Para("Scan again").AsLink(() => _ = ScanAsync()));
+        p.Add(new Para("Enter the address yourself").AsLink(() =>
         {
-            Font = Theme.F(12f), BorderStyle = BorderStyle.FixedSingle,
-            BackColor = Theme.Bg, ForeColor = Color.White, Text = tvIp
-        });
-        ipBox.TextChanged += (_, _) => { tvIp = ipBox.Text.Trim(); RefreshHint(); UpdateNav(); };
-        ipHint = manual.Add(new Para("", 10f, Theme.Muted));
+            if (manualBox == null) return;
+            manualBox.Visible = !manualBox.Visible;
+            Reflow();
+        }));
 
+        manualBox = p.Add(new VStack { Gap = Theme.S(10), Visible = tvIp.Length > 0 && !found.Contains(tvIp) });
+        manualBox.Add(Sub("On the TV: Settings, Network & Internet, then your network. The IP address is shown there."));
+        ipBox = manualBox.Add(new TextBox
+        {
+            Font = Theme.F(12f), BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.Bg, ForeColor = Color.White, Text = tvIp
+        });
+        ipBox.TextChanged += (_, _) => { tvIp = ipBox.Text.Trim(); RefreshHint(); RefreshDevices(); UpdateNav(); };
+        ipHint = manualBox.Add(new Para(" ", 10f, Theme.Muted));
+
+        p.Add(new Para("Install from a file on this PC instead").AsLink(ChooseApk));
+        if (saved.ContainsKey("stock"))
+        {
+            p.Add(new Rule());
+            p.Add(new Para("Restore this TV's original home screen").AsLink(() => _ = RunHomeToolAsync(restore: true)));
+        }
         RefreshDevices();
         RefreshHint();
         return p;
@@ -199,7 +209,7 @@ sealed class MainForm : Form
         if (ipHint == null) return;
         if (tvIp.Length == 0) { ipHint.Text = " "; ipHint.ForeColor = Theme.Muted; }
         else if (Core.ParseTarget(tvIp) != null) { ipHint.Text = "Looks good"; ipHint.ForeColor = Theme.Ok; }
-        else { ipHint.Text = "That doesn't look like an IP address. It should look like 192.168.1.50"; ipHint.ForeColor = Theme.Bad; }
+        else { ipHint.Text = "That doesn't look like an IP address (for example 192.168.1.50)"; ipHint.ForeColor = Theme.Bad; }
     }
 
     void RefreshDevices()
@@ -208,7 +218,7 @@ sealed class MainForm : Form
         foreach (var c in deviceBox.Controls.Cast<Control>().ToList()) { deviceBox.Controls.Remove(c); c.Dispose(); }
         foreach (var ip in found)
         {
-            var row = new PillButton { Text = "TV   " + ip, Primary = false, Selected = ip == tvIp, Height = Theme.S(44) };
+            var row = new PillButton { Text = ip, Primary = false, Selected = ip == tvIp, Height = Theme.S(48) };
             var captured = ip;
             row.Click += (_, _) => { tvIp = captured; if (ipBox != null) ipBox.Text = captured; RefreshDevices(); UpdateNav(); };
             deviceBox.Add(row);
@@ -216,77 +226,39 @@ sealed class MainForm : Form
         Reflow();
     }
 
-    async Task ScanAsync(PillButton button)
+    async Task ScanAsync()
     {
         if (scanning) return;
         var ips = Core.LocalIpv4s();
+        scanned = true;
         if (ips.Count == 0)
         {
-            if (scanStatus != null) scanStatus.Text = "Couldn't detect your network. Connect to Wi-Fi or a cable, or type the TV's IP address below.";
+            if (scanStatus != null) scanStatus.Text = "Couldn't see your network. Connect to Wi-Fi or a cable, or enter the TV's address yourself.";
             Reflow();
             return;
         }
         scanning = true;
-        button.Enabled = false;
         found.Clear();
         RefreshDevices();
-        if (scanStatus != null) scanStatus.Text = "Scanning your network...";
-        var onFound = new Progress<string>(ip => { if (!found.Contains(ip)) { found.Add(ip); RefreshDevices(); } });
-        var onProgress = new Progress<(int Done, int Total)>(t =>
+        if (scanStatus != null) scanStatus.Text = "Looking for TVs on your network...";
+        var onFound = new Progress<string>(ip =>
         {
-            if (scanning && page == 2 && scanStatus != null && (t.Done % 20 == 0 || t.Done == t.Total))
-                scanStatus.Text = $"Scanning your network... {t.Done} of {t.Total}";
+            if (found.Contains(ip)) return;
+            found.Add(ip);
+            if (found.Count == 1 && Core.ParseTarget(tvIp) == null) { tvIp = ip; if (ipBox != null) ipBox.Text = ip; }
+            RefreshDevices();
+            UpdateNav();
         });
-        try
-        {
-            await Core.ScanAsync(ips, ip => ((IProgress<string>)onFound).Report(ip),
-                (d, t) => ((IProgress<(int, int)>)onProgress).Report((d, t)), cts.Token);
-        }
+        try { await Core.ScanAsync(ips, ip => ((IProgress<string>)onFound).Report(ip), (_, _) => { }, cts.Token); }
         catch (OperationCanceledException) { return; }
         scanning = false;
-        button.Enabled = true;
-        if (page == 2 && scanStatus != null)
+        if (page == 1 && scanStatus != null)
         {
             scanStatus.Text = found.Count == 0
-                ? "No TV found. Check that debugging is on (previous step), then scan again, or type the IP address."
-                : $"Found {found.Count}. Select your TV.";
+                ? "No TV found. Is debugging on (previous screen)? Scan again, or enter the address yourself."
+                : "Select your TV.";
             Reflow();
         }
-    }
-
-    // -------------------------------------------------------------- step 4
-    VStack PageInstall()
-    {
-        var p = Stack();
-        p.Add(Title("Install on " + tvIp));
-        var tip = p.Add(new Card());
-        tip.Add(Heading("Watch your TV"));
-        tip.Add(Body("When you click Install, a window appears on the TV: \"Allow USB debugging?\". Tick \"Always allow\" and choose Allow."));
-
-        var list = p.Add(new Card());
-        stages.Clear();
-        foreach (var name in StageNames) stages.Add(list.Add(new StageRow(name)));
-        meter = list.Add(new Meter());
-
-        installBtn = p.Add(new PillButton { Text = installed ? "Install again" : "Install now" });
-        installBtn.Click += async (_, _) => await InstallAsync();
-        apkNote = p.Add(new Para(localApk == null ? "Use a local APK file instead..." : "Using local file: " + Path.GetFileName(localApk) + "  (click to change)", 10f, Theme.Lilac));
-        apkNote.AsLink(ChooseApk);
-
-        resultBox = p.Add(new VStack { Visible = false });
-        var toggle = p.Add(new Para("Show details", 10f, Theme.Lilac));
-        logBox = p.Add(new TextBox
-        {
-            Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Visible = false, Height = Theme.S(170),
-            Font = new Font("Consolas", 9f), BackColor = Theme.Card, ForeColor = Theme.Muted, BorderStyle = BorderStyle.None
-        });
-        toggle.AsLink(() =>
-        {
-            logBox.Visible = !logBox.Visible;
-            toggle.Text = logBox.Visible ? "Hide details" : "Show details";
-            Reflow();
-        });
-        return p;
     }
 
     void ChooseApk()
@@ -294,8 +266,34 @@ sealed class MainForm : Form
         using var dlg = new OpenFileDialog { Filter = "Android app (*.apk)|*.apk", Title = "Choose VoidLauncher.apk" };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         localApk = dlg.FileName;
-        if (apkNote != null) apkNote.Text = "Using local file: " + Path.GetFileName(localApk) + "  (click to change)";
-        Reflow();
+        MessageBox.Show(this, "This file will be installed instead of the download:\n\n" + localApk + "\n\n(It is not checked against the published checksum.)",
+            "Void Launcher Setup", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    // -------------------------------------------------------------- 3: install
+    VStack PageInstall()
+    {
+        var p = Stack();
+        p.Add(Title("Installing"));
+        p.Add(Sub($"On {tvIp}. If your TV asks \"Allow USB debugging?\", tick Always allow and choose Allow."));
+        stages.Clear();
+        var list = p.Add(new VStack { Gap = Theme.S(4) });
+        foreach (var name in StageNames) stages.Add(list.Add(new StageRow(name)));
+        resultBox = p.Add(new VStack { Gap = Theme.S(14) });
+        var toggle = p.Add(new Para("Show details", 10f, Theme.Muted));
+        logBox = p.Add(new TextBox
+        {
+            Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Visible = false, Height = Theme.S(170),
+            Font = new Font("Consolas", 9f), BackColor = Color.FromArgb(18, 22, 42), ForeColor = Theme.Muted, BorderStyle = BorderStyle.None
+        });
+        toggle.AsLink(() =>
+        {
+            logBox!.Visible = !logBox.Visible;
+            toggle.Text = logBox.Visible ? "Hide details" : "Show details";
+            Reflow();
+        });
+        toggle.ForeColor = Theme.Muted;
+        return p;
     }
 
     void Log(string msg)
@@ -304,11 +302,7 @@ sealed class MainForm : Form
         logBox.AppendText(msg.Trim() + Environment.NewLine);
     }
 
-    void SetStage(int i, StageState s)
-    {
-        if (i < stages.Count) stages[i].State = s;
-        if (meter != null) meter.Value = stages.Count(x => x.State == StageState.Done) / (float)StageNames.Length;
-    }
+    void SetStage(int i, StageState s) { if (i >= 0 && i < stages.Count) stages[i].State = s; }
 
     async Task WaitForAuthorizationAsync(string addr)
     {
@@ -329,16 +323,13 @@ sealed class MainForm : Form
     async Task InstallAsync()
     {
         var target = Core.ParseTarget(tvIp);
-        if (target == null || installBtn == null) return;
+        if (target == null || installing) return;
         var addr = $"{target.Value.Host}:{target.Value.Port}";
-        installing = true;
-        installed = false;
+        installing = true; installed = false; failed = false;
         UpdateNav();
-        installBtn.Enabled = false;
-        if (resultBox != null) { foreach (var c in resultBox.Controls.Cast<Control>().ToList()) { resultBox.Controls.Remove(c); c.Dispose(); } resultBox.Visible = false; }
+        ClearResult();
         logBox?.Clear();
         foreach (var s in stages) s.State = StageState.Pending;
-        SetStage(99, StageState.Pending);
         Reflow();
 
         int stage = 0;
@@ -353,7 +344,9 @@ sealed class MainForm : Form
                 apk = Path.Combine(adb.WorkDir, "VoidLauncher.apk");
                 Log("Downloading " + Core.ApkUrl);
                 await Core.DownloadAsync(Core.ApkUrl, apk, cts.Token);
-                Log($"Downloaded {new FileInfo(apk).Length / 1024} KB");
+                Log($"Downloaded {new FileInfo(apk).Length / 1024} KB; checking it against the published checksum");
+                await Core.VerifyAsync(apk, "VoidLauncher.apk", cts.Token);
+                Log("Checksum OK");
             }
             SetStage(0, StageState.Done);
 
@@ -377,9 +370,9 @@ sealed class MainForm : Form
             Log(home.Output);
             await adb.RunAsync($"-s {addr} shell am start -a android.intent.action.MAIN -c android.intent.category.HOME", 20000, cts.Token);
             await Task.Delay(2500, cts.Token);
-            var top = await adb.RunAsync($"-s {addr} shell dumpsys activity activities", 30000, cts.Token);
-            // Android often answers "Success" to set-home-activity and still keeps its own home screen, so check what is really on screen.
-            bool homeSet = top.Output.Split('\n').Any(l => l.Contains("ResumedActivity", StringComparison.OrdinalIgnoreCase) && l.Contains(Core.LauncherPackage));
+            var topNow = await adb.RunAsync($"-s {addr} shell dumpsys activity activities", 30000, cts.Token);
+            // Android often answers "Success" to set-home-activity and still keeps its own home screen: check what is really on screen.
+            bool homeSet = Core.ParseResumedPackage(topNow.Output) == Core.LauncherPackage;
             Log(homeSet ? "Void Launcher is the home screen." : "The TV kept its own home screen.");
             SetStage(3, StageState.Done);
             ShowResult(true, homeSet, "");
@@ -393,40 +386,110 @@ sealed class MainForm : Form
         }
     }
 
+    void ClearResult()
+    {
+        if (resultBox == null) return;
+        foreach (var c in resultBox.Controls.Cast<Control>().ToList()) { resultBox.Controls.Remove(c); c.Dispose(); }
+    }
+
     void ShowResult(bool ok, bool homeSet, string error)
     {
-        installing = false;
-        installed = ok;
-        if (installBtn != null) { installBtn.Enabled = true; installBtn.Text = ok ? "Install again" : "Try again"; }
+        installing = false; installed = ok; failed = !ok;
+        ClearResult();
         if (resultBox != null)
         {
-            var card = resultBox.Add(new Card());
-            if (ok && homeSet)
+            resultBox.Add(new Rule());
+            if (!ok)
             {
-                card.Add(new Para("All set!", 16f, Theme.Ok, true));
-                card.Add(Body("Void Launcher is now your home screen."));
-                card.Add(new StepRow(1, "Press the Home button on the TV remote any time to come back to it."));
-                card.Add(new StepRow(2, "Highlight an app and long-press OK (or press Menu) to pin it to Favorites."));
+                resultBox.Add(new Para("That didn't work", 14f, Theme.Bad, true));
+                resultBox.Add(Sub(error));
             }
-            else if (ok)
+            else if (homeSet)
             {
-                card.Add(new Para("Installed!", 16f, Theme.Ok, true));
-                card.Add(Body("Most Android TVs keep their own home screen when you press Home, so Void Launcher is not the Home button yet. You can still use it right now:"));
-                card.Add(new StepRow(1, "On the TV, open your apps list (the Apps row or All apps)."));
-                card.Add(new StepRow(2, "Select Void Launcher."));
-                card.Add(new StepRow(3, "Highlight an app and long-press OK (or press Menu) to pin it to Favorites."));
-                card.Add(Body("Want the Home button to open Void Launcher too? On many TVs that works with one reversible command."));
-                card.Add(new Para("Open the Home button guide").AsLink(() => OpenUrl(Core.GuideUrl)));
+                resultBox.Add(new Para("All set", 14f, Theme.Ok, true));
+                resultBox.Add(Sub("Void Launcher is your home screen. Press Home on your remote to use it."));
             }
             else
             {
-                card.Add(new Para("That didn't work", 14f, Theme.Bad, true));
-                card.Add(Body(error));
-                card.Add(Body("Click Try again when you're ready. Open Show details below if you need to report a problem."));
+                resultBox.Add(new Para("Installed", 14f, Theme.Ok, true));
+                resultBox.Add(Sub("Open Void Launcher from your TV's apps list. Most TVs keep their own home screen on the Home button."));
+                var btn = resultBox.Add(new PillButton { Text = "Make it my Home button", Primary = false });
+                btn.Click += async (_, _) => await RunHomeToolAsync(restore: false);
+                resultBox.Add(new Para("Optional, and you can undo it any time.", 10f, Theme.Dim));
             }
-            resultBox.Visible = true;
+            if (ok && saved.ContainsKey("stock"))
+                resultBox.Add(new Para("Restore this TV's original home screen").AsLink(() => _ = RunHomeToolAsync(restore: true)));
         }
         UpdateNav();
         Reflow();
+    }
+
+    // -------------------------------------------------------------- Home button tool
+    async Task RunHomeToolAsync(bool restore)
+    {
+        var ip = restore && saved.TryGetValue("stock_ip", out var sip) ? sip : tvIp;
+        var target = Core.ParseTarget(ip);
+        if (target == null) { MessageBox.Show(this, "Enter your TV's address first.", "Void Launcher Setup"); return; }
+        var question = restore
+            ? "Your TV's own home screen app will be switched back on. Void Launcher stays installed."
+            : "Your TV's own home screen app will be switched off, so the Home button opens Void Launcher.\n\n" +
+              "You can switch it back on from this app (\"Restore this TV's original home screen\"). Some TVs don't allow this; if so, nothing is changed.";
+        if (MessageBox.Show(this, question, restore ? "Restore the original home screen?" : "Make it your Home button?",
+                MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+
+        var addr = $"{target.Value.Host}:{target.Value.Port}";
+        try
+        {
+            await adb.EnsureAsync(Log, cts.Token);
+            await adb.RunAsync("connect " + addr, 30000, cts.Token);
+            await WaitForAuthorizationAsync(addr);
+            var r = restore
+                ? await HomeTool.RestoreAsync(adb, addr, saved.GetValueOrDefault("stock", ""), cts.Token)
+                : await HomeTool.MakeAsync(adb, addr, cts.Token);
+            if (r.Ok && !restore && r.Stock != null) { saved["stock"] = r.Stock; saved["stock_ip"] = tvIp; Saved.Save(adb, saved); }
+            if (r.Ok && restore) { saved.Remove("stock"); saved.Remove("stock_ip"); Saved.Save(adb, saved); }
+            MessageBox.Show(this, r.Message, "Void Launcher Setup", MessageBoxButtons.OK, r.Ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            if (page == 2 && installed) ShowResult(true, false, "");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, Core.Explain(ex.Message), "Void Launcher Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    // -------------------------------------------------------------- previews and self-test
+    /// <summary>Puts the window into a fixed example state (no network, no TV) so it can be rendered for the docs and tests.</summary>
+    public void DemoState(string name)
+    {
+        switch (name)
+        {
+            case "ready": Show(0); break;
+            case "choose":
+                found.Clear(); found.Add("192.168.1.50"); found.Add("192.168.1.77");
+                tvIp = "192.168.1.50"; scanned = true;
+                Show(1);
+                break;
+            case "installing":
+                tvIp = "192.168.1.50"; Show(2);
+                installing = true; UpdateNav();
+                SetStage(0, StageState.Done); SetStage(1, StageState.Done); SetStage(2, StageState.Active);
+                break;
+            case "installed":
+                tvIp = "192.168.1.50"; Show(2);
+                foreach (var s in stages) s.State = StageState.Done;
+                ShowResult(true, false, "");
+                break;
+            case "installedHome":
+                tvIp = "192.168.1.50"; Show(2);
+                foreach (var s in stages) s.State = StageState.Done;
+                ShowResult(true, true, "");
+                break;
+            case "failed":
+                tvIp = "192.168.1.50"; Show(2);
+                SetStage(0, StageState.Done); SetStage(1, StageState.Failed);
+                ShowResult(false, false, Core.Explain("actively refused it. (10061)"));
+                break;
+        }
     }
 }
