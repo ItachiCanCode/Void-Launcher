@@ -210,7 +210,10 @@ if open_menu; then
   dump
   has_text "$HINT" && fail "pinning again had no effect"
   PREFS=$(adb shell run-as "$PKG" cat shared_prefs/launcher.xml 2>/dev/null)
-  [ -z "$PREFS" ] || echo "$PREFS" | grep -q "fav_order" || fail "favorites were not written to storage: $PREFS"
+  # run-as only works on debuggable builds; the shipped release build is not, so only check when it answered
+  if [ -n "$PREFS" ] && ! echo "$PREFS" | grep -q "run-as:"; then
+    echo "$PREFS" | grep -q "fav_order" || fail "favorites were not written to storage: $PREFS"
+  fi
   adb shell am force-stop "$PKG"
   adb shell am start -n "$PKG/.MainActivity" > /dev/null 2>&1
   sleep 8; dump
