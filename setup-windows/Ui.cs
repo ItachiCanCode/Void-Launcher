@@ -97,7 +97,7 @@ class VStack : Panel, IStackItem
 /// <summary>Wrapped text. Reports its own height for a given width.</summary>
 sealed class Para : Control, IStackItem
 {
-    const TextFormatFlags BaseFlags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.Top;
+    const TextFormatFlags BaseFlags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.Top;
     public bool Center { get; set; }
     TextFormatFlags Flags => BaseFlags | (Center ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left);
 
@@ -128,7 +128,7 @@ sealed class Para : Control, IStackItem
 /// <summary>"1  Do this": the number in the accent color, no boxes.</summary>
 sealed class StepRow : Control, IStackItem
 {
-    const TextFormatFlags Flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.Left | TextFormatFlags.Top;
+    const TextFormatFlags Flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.Left | TextFormatFlags.Top;
     readonly int number;
 
     public StepRow(int number, string text)

@@ -48,6 +48,7 @@ jobs:
           arch: x86
           profile: tv_1080p
           disable-animations: true
+          emulator-boot-timeout: 900
           script: bash scripts/emulator-checks.sh ${{ matrix.api }} ${{ matrix.suite }}
       - uses: actions/upload-artifact@v4
         if: always()

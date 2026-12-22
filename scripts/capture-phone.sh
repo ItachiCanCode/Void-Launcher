@@ -31,6 +31,7 @@ dump; tap text "Next"; sleep 12
 shot 2-choose
 dump; tap text "Enter the address yourself"
 dump; tap class EditText
+adb shell input keyevent KEYCODE_MOVE_END 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67   # clear what the scan filled in
 adb shell input text 192.168.1.50; sleep 1
 adb shell input keyevent KEYCODE_BACK; sleep 1
 shot 3-address

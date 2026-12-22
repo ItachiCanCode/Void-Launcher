@@ -1,9 +1,15 @@
 name: Release
+# Runs when a version tag such as v1.1.0 is pushed. Needs two repository secrets (see SECURITY.md):
+#   VOID_KEYSTORE_B64       the release signing key (PKCS12), base64
+#   VOID_KEYSTORE_PASSWORD  its password
 on:
   push:
     tags: ['v*']
 permissions:
   contents: read
+
+env:
+  SIGNING_CERT_SHA256: "0D:55:0D:E4:99:84:56:46:04:3C:8F:CD:49:45:86:D2:E5:C3:9F:B5:1C:6D:AE:58:A5:35:D6:3E:49:E3:54:AB"
 
 jobs:
   launcher:
@@ -16,9 +22,26 @@ jobs:
           java-version: 17
       - uses: gradle/actions/wrapper-validation@v4
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew assembleDebug --no-daemon
+      - name: Set up the signing key
+        env:
+          KS_B64: ${{ secrets.VOID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS_B64" ]; then
+            echo "::error title=No signing key::Releases are only built with the permanent signing key. Add the VOID_KEYSTORE_B64 and VOID_KEYSTORE_PASSWORD repository secrets (see SECURITY.md), then push the tag again."
+            exit 1
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+      - name: Test and build
+        env:
+          VOID_KEYSTORE: ${{ runner.temp }}/release.p12
+          VOID_KEYSTORE_PASSWORD: ${{ secrets.VOID_KEYSTORE_PASSWORD }}
+          VOID_KEY_ALIAS: voidlauncher
+          VOID_KEY_PASSWORD: ${{ secrets.VOID_KEYSTORE_PASSWORD }}
+        run: bash scripts/ci-gradle.sh ./gradlew testDebugUnitTest lintDebug assembleRelease --no-daemon
+      - name: Check the signature
+        run: bash scripts/check-signature.sh app/build/outputs/apk/release/VoidLauncher-release.apk
       # The asset name must stay VoidLauncher.apk: the setup apps download releases/latest/download/VoidLauncher.apk
-      - run: cp app/build/outputs/apk/debug/VoidLauncher-debug.apk VoidLauncher.apk
+      - run: cp app/build/outputs/apk/release/VoidLauncher-release.apk VoidLauncher.apk
       - uses: actions/upload-artifact@v4
         with:
           name: rel-launcher
@@ -34,9 +57,26 @@ jobs:
           java-version: 17
       - uses: gradle/actions/wrapper-validation@v4
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew assembleDebug --no-daemon
+      - name: Set up the signing key
+        env:
+          KS_B64: ${{ secrets.VOID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS_B64" ]; then
+            echo "::error title=No signing key::Add the VOID_KEYSTORE_B64 and VOID_KEYSTORE_PASSWORD repository secrets (see SECURITY.md)."
+            exit 1
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+      - name: Test and build
         working-directory: setup-android
-      - run: cp setup-android/app/build/outputs/apk/debug/VoidLauncherSetup-debug.apk VoidLauncherSetup-Android.apk
+        env:
+          VOID_KEYSTORE: ${{ runner.temp }}/release.p12
+          VOID_KEYSTORE_PASSWORD: ${{ secrets.VOID_KEYSTORE_PASSWORD }}
+          VOID_KEY_ALIAS: voidlauncher
+          VOID_KEY_PASSWORD: ${{ secrets.VOID_KEYSTORE_PASSWORD }}
+        run: bash ../scripts/ci-gradle.sh ./gradlew testDebugUnitTest lintDebug assembleRelease --no-daemon
+      - name: Check the signature
+        run: bash scripts/check-signature.sh setup-android/app/build/outputs/apk/release/VoidLauncherSetup-release.apk
+      - run: cp setup-android/app/build/outputs/apk/release/VoidLauncherSetup-release.apk VoidLauncherSetup-Android.apk
       - uses: actions/upload-artifact@v4
         with:
           name: rel-setup-android
@@ -50,6 +90,11 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - run: dotnet publish setup-windows/VoidLauncherSetup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out
+      - name: Self-test before publishing
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath out/VoidLauncherSetup.exe -ArgumentList '--selftest','previews' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content previews/selftest.txt -ErrorAction SilentlyContinue | Write-Host; exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: rel-setup-windows
@@ -61,29 +106,25 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: rel-*
           merge-multiple: true
           path: dist
-      - run: |
+      - name: Checksums
+        run: |
           cd dist
           sha256sum VoidLauncher.apk VoidLauncherSetup-Android.apk VoidLauncherSetup.exe > SHA256SUMS.txt
           cat SHA256SUMS.txt
+      - name: Write the release notes
+        run: bash scripts/release-notes.sh "${GITHUB_REF_NAME}" "${SIGNING_CERT_SHA256}" > RELEASE_NOTES.md
       - uses: softprops/action-gh-release@v2
         with:
+          name: Void Launcher ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
           files: |
             dist/VoidLauncher.apk
             dist/VoidLauncherSetup-Android.apk
             dist/VoidLauncherSetup.exe
             dist/SHA256SUMS.txt
-          generate_release_notes: true
-          body: |
-            ## Downloads
-            - **VoidLauncher.apk**: Void Launcher itself (install on your Android TV)
-            - **VoidLauncherSetup-Android.apk**: phone app that installs Void Launcher on your TV over Wi-Fi
-            - **VoidLauncherSetup.exe**: Windows app that installs Void Launcher on your TV over the network
-
-            **SHA256SUMS.txt** lets you verify the downloads. Windows may warn about an unknown publisher because the app is not code-signed.
-
-            See the README for setup steps (enable Network/USB debugging on the TV first).

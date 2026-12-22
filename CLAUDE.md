@@ -40,8 +40,8 @@ CI (`.github/workflows/`):
 - `buildUi()` builds the gradient background, animated blobs (hardware layer; not animated on low-RAM devices) and a vertical `ScrollView` holding `content`.
 - `loadApps()` lists `LEANBACK_LAUNCHER` and `LAUNCHER` activities, excluding this app, de-duplicated and sorted.
 - `render()` rebuilds the screen: header (title, `headerButton()`s for Wi-Fi and Settings that are hidden if the TV has no such screen, date and time `TextClock`s), Favorites row (or the hint "Long-press any app to pin it here"), All Apps as a `GridLayout` (`gridSection()`).
-- `tile()` shows the app's own banner, else its real icon on a backdrop tinted by `dominantColor()`/`shade()`; it sets `contentDescription` (used by the tests) and `tag = AppEntry` (used by the Menu key). Long-press, or Menu / Info / Y, opens `showMenu()`: pin/unpin, App info, Uninstall.
-- Favorites are a `Set<String>` of package names in SharedPreferences `launcher` / `favs`.
+- `tile()` shows the app's own banner, else its real icon on a backdrop tinted by `dominantColor()`/`shade()`; it sets `contentDescription` (used by the tests) and `tag = AppEntry` (used by the Menu key). Long-press, or Menu / Info / Y, opens `showMenu()`.
+- Favorites are an ordered list in SharedPreferences `launcher` / `fav_order` (`Order.kt`, unit-tested; the old unordered `favs` set is migrated once). Hidden apps are the `hidden` string set; the header shows a **Hidden (n)** pill when any exist. The menu offers pin/remove, move left/right, hide, and App info (uninstall happens from there, so the app needs no permission).
 - Back is swallowed on purpose so the home screen never closes.
 
 ## Setup apps
@@ -58,6 +58,10 @@ CI (`.github/workflows/`):
 - Package visibility on Android 11+ depends on the `<queries>` block in the launcher manifest.
 - Keep the docs in step: `README.md` (user-facing, includes the verified Home-button workaround), `CHANGELOG.md`, this file.
 - `tools/make_assets.py` regenerates `banner.png`, `docs/banner.png` and `app.ico` (needs Pillow). The app icons are hand-written vector drawables.
+
+## Releases and signing
+
+Tagging `vX.Y.Z` runs `release.yml`: it builds all three apps, refuses to continue unless `VOID_KEYSTORE_B64` and `VOID_KEYSTORE_PASSWORD` exist, checks with `scripts/check-signature.sh` that the Android apps carry the permanent key's fingerprint (`SIGNING_CERT_SHA256` in the workflow, also in SECURITY.md), self-tests the Windows exe, and writes the release page with `scripts/release-notes.sh` from the matching `## X.Y.Z` section of `CHANGELOG.md`. So the changelog heading must be `## X.Y.Z (date)` before a tag is pushed. Non-release builds sign with the debug key (see `signingConfigs` in the Gradle files).
 
 ## Facts established by testing (do not undo without re-testing)
 

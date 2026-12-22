@@ -2,6 +2,37 @@
 
 All notable changes to Void Launcher. Versions follow the release tags.
 
+## 1.1.0 (2026-12-21)
+
+The first stable version: a launcher you can install with three taps and use every day.
+
+### Launcher
+- **Hide apps** you never use (menu: "Hide from Home") and bring them back from the **Hidden** button in the header.
+- **Reorder your favorites** with "Move left" and "Move right".
+- Every app shows its **original artwork**: its own TV banner, or its real icon on a backdrop tinted from the icon.
+- Wrapping app grid with clear names, clock and date, Wi-Fi and Settings shortcuts, and a menu on every app (long-press OK, or the Menu / Info button): pin, move, hide, App info.
+- **No permissions at all.** The Uninstall entry, which needed a permission, is gone: open **App info** to uninstall an app.
+- Release build with unused code removed, backups off, no internet permission.
+
+### Setup apps (Android and Windows)
+- Completely redesigned: **three calm screens** (Get your TV ready, Choose your TV, Install) with the step-by-step guide built in. Your TV is found automatically.
+- **The download is checked** against the published SHA-256 checksum before anything is installed on your TV.
+- **"Make it my Home button"**: an optional tool that switches off the TV's own home screen app so the Home button opens Void Launcher, with **"Restore this TV's original home screen"** to undo it. It checks the result and puts everything back at once if Void Launcher does not take over.
+- Clear, plain-language messages for every failure.
+- The Windows app is much smaller to download (compressed single file).
+
+### Security
+- Releases are signed with a permanent release key; its fingerprint is in the README and SECURITY.md, and the release pipeline refuses to publish anything signed with another key.
+- New SECURITY.md: what each app can do, how to verify a download, how to report a problem.
+
+### Quality
+- Emulator tests on Android 6, 8, 11 and 14 install the shipped (shrunk) release build, press remote keys, open menus, pin, hide, unhide, unpin, check Back and persistence, and look for crashes. The phone app's install code, checksum check and Home button tool run against an Android 9 emulator.
+- The Windows app runs a self-test on a real Windows machine in CI: logic checks plus a rendering of every screen.
+- Android lint is now fully enabled; unit tests cover favorites ordering, address parsing, checksums and error messages.
+
+### Upgrading from a beta
+Android treats this version as a different app from the betas (new name and signature). Uninstall the beta from the TV and phone first; favorites from the beta do not carry over.
+
 ## 1.0.0-beta4 (2026-12-19)
 
 ### Changed

@@ -72,13 +72,15 @@ static class SelfTest
 
     static void Capture(Form f, string path)
     {
-        using var bmp = new Bitmap(f.Width, f.Height);
+        // Only the app's own area (no title bar, no desktop around it).
+        var size = f.ClientSize;
+        using var bmp = new Bitmap(size.Width, size.Height);
         try
         {
             using var g = Graphics.FromImage(bmp);
-            g.CopyFromScreen(f.Location, Point.Empty, f.Size);
+            g.CopyFromScreen(f.PointToScreen(Point.Empty), Point.Empty, size);
         }
-        catch { f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size)); }
+        catch { f.DrawToBitmap(bmp, new Rectangle(Point.Empty, size)); }
         bmp.Save(path, ImageFormat.Png);
     }
 }

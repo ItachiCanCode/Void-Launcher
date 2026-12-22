@@ -40,8 +40,8 @@ sealed class MainForm : Form
         this.demo = demo;
         Text = "Void Launcher Setup";
         AutoScaleMode = AutoScaleMode.None;
-        ClientSize = new Size(Theme.S(820), Theme.S(660));
-        MinimumSize = new Size(Theme.S(560), Theme.S(560));
+        ClientSize = new Size(Theme.S(820), Theme.S(780));
+        MinimumSize = new Size(Theme.S(560), Theme.S(600));
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Theme.Bg;
         DoubleBuffered = true;
@@ -65,7 +65,7 @@ sealed class MainForm : Form
         Controls.Add(host);
         Controls.Add(footer);
         Controls.Add(top);
-        host.ClientSizeChanged += (_, _) => { if (host.ClientSize.Width != lastHostWidth) Reflow(); };
+        host.ClientSizeChanged += (_, _) => { if (host.ClientSize.Width != lastHostWidth) { Reflow(); PlaceFooter(); } };
 
         primary.Click += async (_, _) => await OnPrimaryAsync();
         secondary.Click += (_, _) => { if (!installing && page > 0) Show(page - 1); };
@@ -79,7 +79,9 @@ sealed class MainForm : Form
 
     void PlaceFooter()
     {
-        int w = ColumnWidth(footer.Width), x = (footer.Width - w) / 2;
+        // Use the same width as the content column above (it shrinks when a scrollbar appears) so they line up.
+        int avail = host.ClientSize.Width > 0 ? host.ClientSize.Width : footer.Width;
+        int w = ColumnWidth(avail), x = (avail - w) / 2;
         primary.SetBounds(x, Theme.S(12), w, Theme.S(52));
         secondary.SetBounds(x, primary.Bottom + Theme.S(14), w, Theme.S(26));
     }

@@ -1,0 +1,41 @@
+name: Something is not working
+description: The launcher or a setup app misbehaves
+labels: [bug]
+body:
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - Void Launcher on the TV
+        - Setup app for Android
+        - Setup app for Windows
+        - Installing it
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown on the release page you downloaded from, for example 1.1.0.
+    validations:
+      required: true
+  - type: input
+    id: tv
+    attributes:
+      label: Your TV
+      description: Brand, model and Android version (Settings, Device Preferences, About).
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A photo of the screen helps a lot. If the launcher showed a red error screen, include its text.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen again?
+      description: The steps you took, one per line.

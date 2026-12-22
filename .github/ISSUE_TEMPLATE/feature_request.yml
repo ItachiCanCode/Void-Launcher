@@ -1,0 +1,11 @@
+name: Idea or request
+description: Something that would make Void Launcher more useful
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to be able to do?
+      description: Describe the problem first; ideas for how to solve it are welcome too.
+    validations:
+      required: true
